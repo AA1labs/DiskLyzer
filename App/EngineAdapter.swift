@@ -81,6 +81,21 @@ enum Facts {
             path: path, isFolder: info.kind == .folder, bytes: info.bytes, files: info.fileCount,
             folders: info.folderCount, modified: info.modified, verdict: info.assessment?.verdict.rawValue,
             reason: info.assessment?.reason,
-            children: snapshot.children(of: id).prefix(20).map { (name: $0.name, bytes: $0.bytes) })
+            children: snapshot.children(of: id).prefix(20).map { (name: $0.name, bytes: $0.bytes) },
+            flagged: flagged(in: id, of: snapshot))
+    }
+
+    /// The largest flagged folders below `scope`, by their paths relative to it.
+    private static func flagged(in scope: NodeID, of snapshot: DiskSnapshot) -> [FlaggedFolder] {
+        let found = snapshot.problems(in: scope).lazy.compactMap { info -> FlaggedFolder? in
+            // A name that cannot be written exactly could not be matched again.
+            guard info.id != scope, snapshot.path(of: info.id) != nil, let verdict = info.assessment?.verdict
+            else { return nil }
+            let names = snapshot.ancestors(of: info.id).drop { $0 != scope }.dropFirst()
+                .compactMap { snapshot.info($0)?.name }
+            return FlaggedFolder(path: names.joined(separator: "/"), bytes: info.bytes,
+                                 category: info.assessment?.category?.label, verdict: verdict.rawValue)
+        }
+        return Array(found.prefix(20))
     }
 }

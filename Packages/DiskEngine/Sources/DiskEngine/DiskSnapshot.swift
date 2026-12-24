@@ -125,6 +125,11 @@ public struct DiskSnapshot: Sendable {
             .compactMap(info)
     }
 
+    /// The direct child whose name has exactly these bytes. It reads the tree, never the disk.
+    public func child(of id: NodeID, named name: String) -> NodeID? {
+        childIDs(of: id).first { nameBytes(nodes[Int($0)]).elementsEqual(name.utf8) }
+    }
+
     /// Bytes of the direct files that have no node of their own.
     public func looseBytes(of id: NodeID) -> UInt64 {
         guard let node = node(id), node.flags.contains(.folder) else { return 0 }

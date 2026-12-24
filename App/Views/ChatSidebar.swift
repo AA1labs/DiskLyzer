@@ -9,14 +9,20 @@ struct ChatSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let info = model.snapshot?.info(model.target) {
+            let present = model.snapshot?.info(model.target)
+            if let info = present ?? model.departedTarget {
                 header(info)
                 Divider().overlay(Palette.separator)
-                ChatConversation(turns: model.ask.turns[model.target] ?? [], isBusy: model.ask.isRunning) {
+                ChatConversation(model: model, turns: model.ask.turns[model.target] ?? [], isBusy: model.ask.isRunning) {
                     model.send($0, lookInside: lookInside)
                 }
                 .id(model.target)
-                ChatComposer(model: model, info: info, lookInside: $lookInside)
+                if present != nil {
+                    ChatComposer(model: model, info: info, lookInside: $lookInside)
+                } else {
+                    Text("This item is no longer in the scan.")
+                        .font(.caption).foregroundStyle(.secondary).padding(12)
+                }
             } else {
                 Text("Scanning...").foregroundStyle(.secondary)
             }

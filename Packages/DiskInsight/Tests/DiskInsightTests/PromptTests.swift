@@ -32,6 +32,29 @@ private func factsJSON(_ prompt: String) throws -> [String: Any] {
         #expect(prompt.hasSuffix("What is this?"))
     }
 
+    @Test func listsTwentyLargestFlaggedFoldersAsData() throws {
+        let flagged = (1...30).map {
+            FlaggedFolder(path: "p\($0)/node_modules", bytes: UInt64($0), category: "node_modules", verdict: "safe")
+        }
+        let input = FolderFacts(path: "/tmp/x", isFolder: true, bytes: 1, files: 1, folders: 1, modified: nil,
+                                verdict: nil, reason: nil, children: [], flagged: flagged)
+        let prompt = PromptBuilder().prompt(facts: input, history: [], question: "q")
+        let listed = try #require(try factsJSON(prompt)["flaggedFolders"] as? [[String: Any]])
+        #expect(listed.count == 20)
+        #expect(listed.first?["path"] as? String == "p30/node_modules")
+        #expect(listed.first?["bytes"] as? Int == 30)
+        #expect(listed.first?["category"] as? String == "node_modules")
+        #expect(listed.first?["localVerdict"] as? String == "safe")
+    }
+
+    @Test func asksForTheRemovalBlockWithoutWritingAFence() {
+        let prompt = PromptBuilder().prompt(facts: facts(), history: [], question: "q")
+        for part in ["disklyzer-remove", "12", "under 12 words", "would keep", "deleted"] {
+            #expect(prompt.contains(part))
+        }
+        #expect(!prompt.contains("```"))
+    }
+
     @Test func keepsTwentyLargestChildren() throws {
         let children = (1...30).map { (name: "c\($0)", bytes: UInt64($0)) }
         let data = try factsJSON(PromptBuilder().prompt(facts: facts(children: children), history: [], question: "q"))

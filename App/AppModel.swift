@@ -19,6 +19,10 @@ import Observation
     private(set) var scanTask: Task<Void, Never>?
     private(set) var layoutTask: Task<Void, Never>?
     private(set) var askTarget: NodeID?
+    /// The item being asked about, as it was, when it has since been removed.
+    private(set) var departedTarget: NodeInfo?
+    /// What happened to the items removed during this scan.
+    private(set) var removals: [NodeID: RemovalOutcome] = [:]
     /// The folder the scan cannot get an answer from, usually because macOS is asking the user.
     private(set) var waitingOn: String?
     private var scanControl = ScanControl()
@@ -43,6 +47,9 @@ import Observation
         stopQuestions = { await client.waitUntilStopped() }
         collector = CollectorModel(cleaner: cleaner)
         chat = ChatPane(defaults: defaults)
+        ask.resolve = { [weak self] items, node in
+            self?.snapshot.map { SuggestionList.resolve(items, from: node, in: $0) }
+        }
         refreshVolumes()
     }
 
@@ -83,6 +90,8 @@ import Observation
         hovered = nil
         selection = nil
         askTarget = nil
+        departedTarget = nil
+        removals = [:]
         waitingOn = nil
         scanControl = ScanControl()
         scanNumber += 1
@@ -148,6 +157,7 @@ import Observation
         guard next != navigation else { return }
         navigation = next
         askTarget = nil
+        departedTarget = nil
         hovered = nil
         selection = nil
         refreshLayout()
@@ -176,6 +186,7 @@ import Observation
 
     func askAbout(_ id: NodeID) {
         askTarget = id == navigation.current ? nil : id
+        departedTarget = nil
         chat.isOpen = true
     }
 
@@ -194,6 +205,21 @@ import Observation
 
     func send(_ question: String, lookInside: Bool = false) {
         draft(question, lookInside: lookInside).map(send)
+    }
+
+    /// Shows an item in the list and map, leaving the conversation where it is.
+    func reveal(_ id: NodeID) {
+        guard let info = snapshot?.info(id) else { return }
+        let asked = target
+        enter(info.parent ?? 0)
+        askTarget = asked == navigation.current ? nil : asked
+        tab = .all
+        guard info.parent != nil else { return }
+        selection = id
+        Task {
+            await layoutTask?.value
+            hovered = "\(id)"
+        }
     }
 
     // MARK: Collecting and removing
@@ -226,19 +252,42 @@ import Observation
 
     /// Removes what the user confirmed, then takes it out of the tree.
     func confirmRemoval() async {
-        let gone = await collector.confirm()
-        guard let before = snapshot, !gone.isEmpty else { return refreshVolumes() }
-        let trail = before.ancestors(of: navigation.current)
+        let method: RemovalMethod = collector.stage == .confirmTrash ? .trash : .permanent
         let number = scanNumber
-        let after = await Task.detached { before.removing(gone) }.value
+        let gone = await collector.confirm()
         // A scan started meanwhile has its own tree.
         guard number == scanNumber else { return }
+        record(collector.results, method: method)
+        guard let before = snapshot, !gone.isEmpty else { return refreshVolumes() }
+        let trail = before.ancestors(of: navigation.current)
+        let asked = target
+        let after = await Task.detached { before.removing(gone) }.value
+        guard number == scanNumber else { return }
         snapshot = after
+        collector.refresh(from: after)
         navigation = navigation.recovering(trail: trail) { after.info($0) != nil }
-        if let askTarget, after.info(askTarget) == nil { self.askTarget = nil }
+        keepConversation(about: asked, before: before, after: after)
         refreshVolumes()
         volume = volume.flatMap { old in volumes.first { $0.url == old.url } }
         refreshLayout()
         await layoutTask?.value
+    }
+
+    /// The answer and its rows stay on screen when the item asked about is removed.
+    private func keepConversation(about asked: NodeID, before: DiskSnapshot, after: DiskSnapshot) {
+        if after.info(asked) == nil {
+            departedTarget = departedTarget ?? before.info(asked)
+            askTarget = asked
+        }
+    }
+
+    private func record(_ results: [RemovalResult], method: RemovalMethod) {
+        for result in results {
+            removals[result.item.id] = if let error = result.error {
+                .failed(error)
+            } else {
+                method == .trash ? .trashed : .deleted
+            }
+        }
     }
 }

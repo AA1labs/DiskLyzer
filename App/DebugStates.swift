@@ -26,6 +26,12 @@ import AppKit
             model.askAbout(flagged.id)
             if state != "chat-empty" { model.ask.showSample(for: flagged.id) }
             model.chat.isOpen = state != "chat-hidden"
+        case "suggest", "suggest-review":
+            model.ask.showSample(for: 0, brief: true)
+            model.chat.isOpen = true
+            if state == "suggest-review", let first = model.ask.turns[0]?.last?.suggestions?.items.first {
+                model.reviewSuggestions([first.id])
+            }
         case "review", "confirm-permanent", "confirm-trash":
             for info in model.map.problems { model.collect(info.id) }
             for info in model.map.children where info.name == "media" { model.collect(info.id) }

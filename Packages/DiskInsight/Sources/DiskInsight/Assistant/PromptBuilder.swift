@@ -2,6 +2,7 @@ import Foundation
 
 public struct PromptBuilder: Sendable {
     private static let childLimit = 20
+    private static let flaggedLimit = 20
 
     public init() {}
 
@@ -31,6 +32,13 @@ public struct PromptBuilder: Sendable {
     Then give a short answer in plain language. Say so when you are not certain. You cannot delete \
     anything, so never claim that you have deleted or changed something. If you read files, write \
     nothing until you have finished reading.
+
+    Only when you recommend removing something, end your answer with one Markdown code block, fenced \
+    with three backticks and tagged \(Suggestions.tag), holding a JSON array of up to \
+    \(Suggestions.limit) objects like {"path": "web/node_modules", "reason": "under 12 words"}. Each \
+    path is relative to the folder asked about, with no leading or trailing slash, and "." means that \
+    folder itself. Use only paths given in folder_data or that you saw while looking inside. Never list \
+    anything you would keep. Do not mention the block in your text. The user decides what to remove.
     """
 
     private struct Facts: Encodable {
@@ -48,6 +56,14 @@ public struct PromptBuilder: Sendable {
         let localVerdict: String?
         let localReason: String?
         let largestChildren: [Child]
+        let flaggedFolders: [Flagged]
+
+        struct Flagged: Encodable {
+            let path: String
+            let bytes: UInt64
+            let category: String?
+            let localVerdict: String
+        }
 
         init(_ facts: FolderFacts) {
             path = facts.path
@@ -61,6 +77,9 @@ public struct PromptBuilder: Sendable {
             largestChildren = facts.children.sorted { $0.bytes > $1.bytes }
                 .prefix(PromptBuilder.childLimit)
                 .map { Child(name: $0.name, bytes: $0.bytes) }
+            flaggedFolders = facts.flagged.sorted { $0.bytes > $1.bytes }
+                .prefix(PromptBuilder.flaggedLimit)
+                .map { Flagged(path: $0.path, bytes: $0.bytes, category: $0.category, localVerdict: $0.verdict) }
         }
     }
 

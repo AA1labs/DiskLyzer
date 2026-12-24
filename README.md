@@ -34,9 +34,15 @@ use only, so macOS may ask again after a rebuild.
 ## Asking Claude or Codex
 
 The app runs the CLI you already have, with your login, only when you press a question or Ask. **Show
-Prompt** shows the exact text sent: the path, sizes, dates, local verdict and largest child names.
+Prompt** shows the exact text sent: the path, sizes, dates, local verdict, largest child names and the
+flagged folders inside.
 "Let it look inside" (Claude only) also lets it read files in that folder. Codex can read files anywhere on
 this Mac, so the app asks for your consent before the first use.
+
+An answer that recommends removing something can list folders under **Suggested by Claude** (or Codex).
+Each row shows the name, size and local verdict from the scan, with the assistant's reason. **Delete...** and
+**Review All...** open the same Review step as the collector. Nothing is removed until you confirm there, and
+what you had already collected stays. Names that are not in the scan are left out.
 
 ## Tests
 

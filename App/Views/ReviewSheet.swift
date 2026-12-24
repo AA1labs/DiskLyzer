@@ -8,7 +8,7 @@ struct ReviewSheet: View {
 
     private var collector: CollectorModel { model.collector }
     private var summary: String {
-        "\(Format.count(collector.collection.items.count, "item")), \(Format.bytes(collector.collection.totalBytes))"
+        "\(Format.count(collector.reviewed.items.count, "item")), \(Format.bytes(collector.reviewed.totalBytes))"
     }
 
     private var isTall: Bool { collector.stage == .review || collector.stage == .results }
@@ -38,7 +38,7 @@ struct ReviewSheet: View {
 
     @ViewBuilder private var review: some View {
         Text("Review \(summary)").font(.title2.weight(.light))
-        List(collector.collection.items) { item in
+        List(collector.reviewed.items) { item in
             ItemLine(item: item) { model.collector.drop(item.id) }
                 .listRowSeparator(.hidden)
         }
@@ -111,17 +111,13 @@ private struct ItemLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(DisplayText.escaped(item.path)).font(.callout).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                if let verdict = item.assessment?.verdict {
-                    VerdictBadge(verdict: verdict)
-                } else {
-                    Label("Not recognised", systemImage: "questionmark.circle").font(.caption).foregroundStyle(.yellow)
-                }
+                OptionalVerdictBadge(verdict: item.assessment?.verdict)
             }
             Spacer()
             Text(Format.bytes(item.bytes)).monospacedDigit()
             Button(action: remove) { Image(systemName: "xmark.circle") }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Remove from collector")
+                .accessibilityLabel("Remove from this review")
         }
     }
 }

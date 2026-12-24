@@ -125,12 +125,13 @@ Leech's name and marker rules are ported, including its protection for Git check
 - Immediately before each removal by either method, the app checks that the path is still the same folder (device and inode) and not a symlink. Changed items are skipped and reported.
 - Collected parents absorb collected children, so nothing is counted or removed twice.
 - Each removal succeeds or fails on its own, with a clear result for each.
+- Review can also be opened for items suggested in the chat. It then holds exactly those items, under the same rules and checks, and the collector's own content is kept for afterwards.
 
 ## Ask Claude or Codex
 
 - Runs only when the user presses Ask. A provider picker remembers the last choice.
 - Quick questions: What is this? Safe to delete? What uses it? How do I get it back? A text field takes free questions and follow-ups.
-- The prompt contains the path, size, dates, local verdict and reason, and the largest children by name and size. The exact text can be viewed before sending.
+- The prompt contains the path, size, dates, local verdict and reason, the largest children by name and size, and up to 20 flagged folders inside it with their relative path, size, category and local verdict. The exact text can be viewed before sending.
 - Answers stream in and can be cancelled. An answer opens with Safe, Check first, Keep or Unsure, labelled as AI opinion. It never changes the local verdict or the collector.
 - Folder names are untrusted text. The prompt marks them as data.
 - The app launches each CLI directly with an argument list, never through a shell, and sends the prompt on standard input. It works from an empty temporary folder.
@@ -145,6 +146,13 @@ Tested on 2.1.356: a run with every tool disabled works and streams. By default 
 - Codex runs in its read-only sandbox, so it cannot change files. **That sandbox does not stop it from reading files elsewhere on the disk.** The app says so and asks for consent before the first use.
 - Codex does not currently work on this Mac. Version 0.45.0 rejects the `xhigh` effort setting in its config and cannot use the configured model. The latest release is 0.180.0. Updating it is the likely fix and is the owner's step.
 - The integration will be tested against the updated version. If that version can disable its shell tool, the app will do so by default.
+
+### Suggested removals
+
+- Only when it recommends removing something, an answer ends with one fenced block tagged `disklyzer-remove`: a JSON array of up to 12 `{"path", "reason"}` entries, with paths relative to the item asked about and `"."` for the item itself.
+- The block is never shown, copied or sent back as history. Absolute paths, `..`, empty components, control characters and duplicates are rejected.
+- When the answer finishes, each path is matched byte for byte against the scan, never against the disk. Unmatched entries are counted, not guessed.
+- Rows show the scan's name, path, size and verdict, and the reason labelled as AI. Delete and Review All open the Review step of the Deletion section for exactly those items, leaving the collector as it was. An answer never acts by itself.
 
 Missing CLI, signed-out CLI, usage limit and timeout each get a plain message with the next step.
 

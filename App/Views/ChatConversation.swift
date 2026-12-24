@@ -4,6 +4,7 @@ import SwiftUI
 
 /// The questions and answers about one item, following new text while the reader is at the bottom.
 struct ChatConversation: View {
+    let model: AppModel
     let turns: [Turn]
     let isBusy: Bool
     let ask: (String) -> Void
@@ -14,7 +15,7 @@ struct ChatConversation: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if turns.isEmpty { quickQuestions }
-                ForEach(turns) { TurnView(turn: $0) }
+                ForEach(turns) { TurnView(model: model, turn: $0) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -62,6 +63,7 @@ extension QuickQuestion {
 }
 
 private struct TurnView: View {
+    let model: AppModel
     let turn: Turn
 
     var body: some View {
@@ -79,6 +81,7 @@ private struct TurnView: View {
                     .textSelection(.enabled)
             }
             if !turn.isRunning && !answer.isEmpty { CopyButton(text: answer) }
+            if let list = turn.suggestions { SuggestionRows(model: model, provider: turn.provider, list: list) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

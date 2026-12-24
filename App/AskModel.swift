@@ -13,13 +13,16 @@ struct Turn: Identifiable, Sendable {
     var answer = ""
     var error: String?
     var isRunning = true
+    /// The folders a finished answer proposed, matched against the scan.
+    var suggestions: SuggestionList?
 
     var opinion: AIOpinion? { AIOpinion.parse(answer) }
 
     /// The answer without the verdict line, which is already shown as the AI opinion.
     var shownAnswer: String {
-        guard opinion != nil else { return answer }
-        let lines = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visible = Suggestions.parse(answer).visibleText
+        guard opinion != nil else { return visible }
+        let lines = visible.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         return lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
     }
@@ -74,6 +77,8 @@ struct Draft: Identifiable, Sendable {
     private var scan = 0
     private let defaults: UserDefaults
     private let run: AskFunction
+    /// Matches proposals against the scan, starting from the item the question was about.
+    var resolve: (@MainActor ([Suggestion], NodeID) -> SuggestionList?)?
 
     var isRunning: Bool { turns.values.contains { $0.contains(where: \.isRunning) } }
 
@@ -88,7 +93,7 @@ struct Draft: Identifiable, Sendable {
         let history = (turns[node] ?? [])
             // One provider never sees what another one answered or read.
             .filter { $0.provider == provider && !$0.isRunning && !$0.answer.isEmpty }
-            .map { Exchange(question: $0.question, answer: $0.answer) }
+            .map { Exchange(question: $0.question, answer: Suggestions.parse($0.answer).visibleText) }
         let prompt = PromptBuilder().prompt(facts: facts, history: history, question: question)
         return Draft(node: node, provider: provider, question: question, prompt: prompt,
                      lookInside: provider == .claude ? lookInside : nil, scan: scan)
@@ -150,6 +155,7 @@ struct Draft: Identifiable, Sendable {
                     case .finished: finished = true
                     }
                 }
+                if finished { self?.matchSuggestions(id, node) }
                 self?.update(id, node) {
                     $0.error = finished ? nil : "Cancelled."
                     $0.isRunning = false
@@ -164,6 +170,13 @@ struct Draft: Identifiable, Sendable {
         }
     }
 
+    private func matchSuggestions(_ id: UUID, _ node: NodeID) {
+        guard let answer = turns[node]?.first(where: { $0.id == id })?.answer else { return }
+        let items = Suggestions.parse(answer).items
+        guard !items.isEmpty, let list = resolve?(items, node) else { return }
+        update(id, node) { $0.suggestions = list }
+    }
+
     private func update(_ id: UUID, _ node: NodeID, change: (inout Turn) -> Void) {
         guard let index = turns[node]?.firstIndex(where: { $0.id == id }),
               var turn = turns[node]?[index] else { return }
@@ -173,10 +186,23 @@ struct Draft: Identifiable, Sendable {
 
     #if DEBUG
     /// A fixed answer for checking the layout without starting a CLI.
-    func showSample(for node: NodeID) {
-        turns[node] = [Turn(provider: .claude, question: QuickQuestion.safeToDelete.text,
-                            answer: Self.sample, isRunning: false)]
+    func showSample(for node: NodeID, brief: Bool = false) {
+        let answer = (brief ? "Verdict: Safe\n\nSample answer. No CLI was run." : Self.sample) + "\n\n" + Self.proposals
+        var turn = Turn(provider: .claude, question: QuickQuestion.safeToDelete.text, answer: answer, isRunning: false)
+        turn.suggestions = resolve?(Suggestions.parse(answer).items, node)
+        turns[node] = [turn]
     }
+
+    /// Names folders of the fixture used for screenshots.
+    private static let proposals = """
+        ```disklyzer-remove
+        [{"path": "project/node_modules", "reason": "npm install brings these back"},
+         {"path": "project/.venv", "reason": "a new venv can replace it"},
+         {"path": "media", "reason": "large files you may not need"},
+         {"path": "repo", "reason": "an old checkout"},
+         {"path": "old/cache", "reason": "not in this fixture"}]
+        ```
+        """
 
     private static let sample = """
         Verdict: Safe

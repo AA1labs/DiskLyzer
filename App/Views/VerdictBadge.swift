@@ -13,3 +13,16 @@ struct VerdictBadge: View {
             .fixedSize()
     }
 }
+
+/// The local verdict, or that no rule knows the item.
+struct OptionalVerdictBadge: View {
+    let verdict: Verdict?
+
+    var body: some View {
+        if let verdict {
+            VerdictBadge(verdict: verdict)
+        } else {
+            Label("Not recognised", systemImage: "questionmark.circle").font(.caption).foregroundStyle(.yellow)
+        }
+    }
+}

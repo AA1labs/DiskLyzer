@@ -6,6 +6,21 @@ public enum Provider: String, CaseIterable, Sendable {
     public var label: String { self == .claude ? "Claude" : "Codex" }
 }
 
+/// A folder that a local rule flagged, somewhere inside the item asked about.
+public struct FlaggedFolder: Sendable {
+    let path: String
+    let bytes: UInt64
+    let category: String?
+    let verdict: String
+
+    public init(path: String, bytes: UInt64, category: String?, verdict: String) {
+        self.path = path
+        self.bytes = bytes
+        self.category = category
+        self.verdict = verdict
+    }
+}
+
 public struct FolderFacts: Sendable {
     let path: String
     let isFolder: Bool
@@ -16,9 +31,11 @@ public struct FolderFacts: Sendable {
     let verdict: String?
     let reason: String?
     let children: [(name: String, bytes: UInt64)]
+    let flagged: [FlaggedFolder]
 
     public init(path: String, isFolder: Bool, bytes: UInt64, files: Int, folders: Int, modified: Date?,
-                verdict: String?, reason: String?, children: [(name: String, bytes: UInt64)]) {
+                verdict: String?, reason: String?, children: [(name: String, bytes: UInt64)],
+                flagged: [FlaggedFolder] = []) {
         self.path = path
         self.isFolder = isFolder
         self.bytes = bytes
@@ -28,6 +45,7 @@ public struct FolderFacts: Sendable {
         self.verdict = verdict
         self.reason = reason
         self.children = children
+        self.flagged = flagged
     }
 }
 

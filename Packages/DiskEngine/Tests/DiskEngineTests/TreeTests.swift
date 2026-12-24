@@ -64,3 +64,22 @@ import Testing
         #expect(snap.looseBytes(of: 999) == 0)
     }
 }
+
+@Suite struct ChildLookupTests {
+    @Test func findsAChildByItsExactBytesOnly() async throws {
+        let fx = try Fixture()
+        try fx.file("caf\u{E9}/inner/x", size: 100)
+        try fx.file("Docs/y", size: 100)
+        let snap = try await fx.scan()
+        let cafe = try #require(snap.children(of: 0).first { $0.name != "Docs" })
+        #expect(snap.child(of: 0, named: cafe.name) == cafe.id)
+        #expect(snap.child(of: cafe.id, named: "inner") == snap.node(cafe.name + "/inner")?.id)
+        // The other Unicode spelling compares equal as a String but is a different name.
+        let other = cafe.name.utf8.count == "caf\u{E9}".utf8.count ? "cafe\u{301}" : "caf\u{E9}"
+        #expect(snap.child(of: 0, named: other) == nil)
+        #expect(snap.child(of: 0, named: "docs") == nil)
+        #expect(snap.child(of: 0, named: "Docs/y") == nil)
+        #expect(snap.child(of: 9999, named: "Docs") == nil)
+        #expect(snap.removing(cafe.id).child(of: 0, named: cafe.name) == nil)
+    }
+}
