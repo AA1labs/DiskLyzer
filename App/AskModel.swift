@@ -1,0 +1,183 @@
+import DiskEngine
+import DiskInsight
+import Foundation
+import Observation
+
+typealias AskFunction = @Sendable (Provider, String, URL?) -> AsyncThrowingStream<AnswerEvent, Error>
+
+/// One question and its answer. The answer is advice: nothing in the app acts on it.
+struct Turn: Identifiable, Sendable {
+    let id = UUID()
+    let provider: Provider
+    let question: String
+    var answer = ""
+    var error: String?
+    var isRunning = true
+
+    var opinion: AIOpinion? { AIOpinion.parse(answer) }
+
+    /// The answer without the verdict line, which is already shown as the AI opinion.
+    var shownAnswer: String {
+        guard opinion != nil else { return answer }
+        let lines = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        return lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+}
+
+/// The folder an assistant may read, as the scan saw it.
+struct LookInside: Sendable {
+    let path: String?
+    let identity: FileIdentity?
+
+    /// The folder's URL, if it is still that same real folder.
+    func verified() -> URL? {
+        guard let path, let identity else { return nil }
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              FileIdentity(device: info.st_dev, inode: info.st_ino) == identity else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+}
+
+/// A question as it will be sent. A preview shows `prompt` and sends exactly that.
+struct Draft: Identifiable, Sendable {
+    let id = UUID()
+    let node: NodeID
+    let provider: Provider
+    let question: String
+    let prompt: String
+    let lookInside: LookInside?
+    /// Node ids belong to one scan.
+    let scan: Int
+}
+
+@Observable @MainActor final class AskModel {
+    static let codexWarning =
+        "Codex cannot change your files, but it can read files anywhere on this Mac and send them to OpenAI. "
+        + "DiskLyzer turns off the MCP servers in your Codex settings, but other tools configured in Codex may "
+        + "still act outside the read-only sandbox."
+    static let changedFolder = "This folder changed since the scan, so nothing was sent. Scan again."
+    private static let providerKey = "askProvider"
+    private static let consentKey = "codexConsent"
+
+    var provider: Provider {
+        didSet { defaults.set(provider.rawValue, forKey: Self.providerKey) }
+    }
+    private(set) var hasCodexConsent: Bool {
+        didSet { defaults.set(hasCodexConsent, forKey: Self.consentKey) }
+    }
+    var needsCodexConsent = false
+    private(set) var turns: [NodeID: [Turn]] = [:]
+    private(set) var task: Task<Void, Never>?
+    private var waiting: Draft?
+    private var scan = 0
+    private let defaults: UserDefaults
+    private let run: AskFunction
+
+    var isRunning: Bool { turns.values.contains { $0.contains(where: \.isRunning) } }
+
+    init(run: @escaping AskFunction, defaults: UserDefaults) {
+        self.run = run
+        self.defaults = defaults
+        provider = defaults.string(forKey: Self.providerKey).flatMap(Provider.init) ?? .claude
+        hasCodexConsent = defaults.bool(forKey: Self.consentKey)
+    }
+
+    func draft(_ question: String, facts: FolderFacts, node: NodeID, lookInside: LookInside?) -> Draft {
+        let history = (turns[node] ?? [])
+            // One provider never sees what another one answered or read.
+            .filter { $0.provider == provider && !$0.isRunning && !$0.answer.isEmpty }
+            .map { Exchange(question: $0.question, answer: $0.answer) }
+        let prompt = PromptBuilder().prompt(facts: facts, history: history, question: question)
+        return Draft(node: node, provider: provider, question: question, prompt: prompt,
+                     lookInside: provider == .claude ? lookInside : nil, scan: scan)
+    }
+
+    func send(_ draft: Draft) {
+        guard draft.scan == scan else { return }
+        guard draft.provider == .claude || hasCodexConsent else {
+            waiting = draft
+            needsCodexConsent = true
+            return
+        }
+        start(draft)
+    }
+
+    func giveCodexConsent() {
+        hasCodexConsent = true
+        needsCodexConsent = false
+        if let waiting { start(waiting) }
+        waiting = nil
+    }
+
+    func declineCodexConsent() {
+        needsCodexConsent = false
+        waiting = nil
+    }
+
+    func resetCodexConsent() { hasCodexConsent = false }
+
+    func cancel() { task?.cancel() }
+
+    /// Node ids belong to one scan, so answers go with it.
+    func reset() {
+        cancel()
+        turns = [:]
+        waiting = nil
+        scan += 1
+    }
+
+    private func start(_ draft: Draft) {
+        cancel()
+        var turn = Turn(provider: draft.provider, question: draft.question)
+        let folder = draft.lookInside?.verified()
+        if draft.lookInside != nil && folder == nil {
+            turn.error = Self.changedFolder
+            turn.isRunning = false
+            turns[draft.node, default: []].append(turn)
+            return
+        }
+        turns[draft.node, default: []].append(turn)
+        let stream = run(draft.provider, draft.prompt, folder)
+        let (id, node) = (turn.id, draft.node)
+        task = Task { [weak self] in
+            do {
+                var finished = false
+                for try await event in stream {
+                    switch event {
+                    case .text(let piece): self?.update(id, node) { $0.answer += piece }
+                    case .finished: finished = true
+                    }
+                }
+                self?.update(id, node) {
+                    $0.error = finished ? nil : "Cancelled."
+                    $0.isRunning = false
+                }
+            } catch {
+                let message = error is CancellationError ? "Cancelled." : error.localizedDescription
+                self?.update(id, node) {
+                    $0.error = message
+                    $0.isRunning = false
+                }
+            }
+        }
+    }
+
+    private func update(_ id: UUID, _ node: NodeID, change: (inout Turn) -> Void) {
+        guard let index = turns[node]?.firstIndex(where: { $0.id == id }),
+              var turn = turns[node]?[index] else { return }
+        change(&turn)
+        turns[node]?[index] = turn
+    }
+
+    #if DEBUG
+    /// A fixed answer for checking the layout without starting a CLI.
+    func showSample(for node: NodeID) {
+        let sample = "Verdict: Safe\n\nThis is **sample text** for checking the layout. No CLI was run.\n\n"
+            + "These are installed packages. They come back with `npm install`."
+        turns[node] = [Turn(provider: .claude, question: QuickQuestion.safeToDelete.text,
+                            answer: sample, isRunning: false)]
+    }
+    #endif
+}

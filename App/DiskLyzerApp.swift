@@ -1,0 +1,86 @@
+import SwiftUI
+
+@main
+struct DiskLyzerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var model = AppModel()
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Scene {
+        Window("DiskLyzer", id: "main") {
+            RootView(model: model)
+                .frame(minWidth: 980, minHeight: 640)
+                .preferredColorScheme(.dark)
+                .onAppear {
+                    delegate.model = model
+                    LaunchOptions.apply(to: model)
+                }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1240, height: 800)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About DiskLyzer") { openWindow(id: "about") }
+            }
+            CommandGroup(after: .pasteboard) {
+                Button("Collect Selected") { model.collectSelected() }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(!model.canCollectSelected)
+            }
+            CommandMenu("Go") {
+                Button("Back") { model.goBack() }.keyboardShortcut("[")
+                Button("Forward") { model.goForward() }.keyboardShortcut("]")
+                Button("Enclosing Folder") { model.goUp() }.keyboardShortcut(.upArrow)
+                Divider()
+                Button("Disks and Folders") { model.showStart() }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Rescan") { model.rescan() }.keyboardShortcut("r")
+            }
+        }
+        Window("About DiskLyzer", id: "about") {
+            AboutView().preferredColorScheme(.dark)
+                .background(Palette.window)
+        }
+        .windowResizability(.contentSize)
+        Settings {
+            SettingsView(ask: model.ask).preferredColorScheme(.dark)
+                .scrollContentBackground(.hidden)
+                .background(Palette.window)
+        }
+    }
+}
+
+/// Holds back quitting until it is safe.
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    var model: AppModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model, model.hasUnfinishedWork else { return .terminateNow }
+        Task {
+            await model.finishBeforeQuitting()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
+struct RootView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Group {
+            if model.screen == .start {
+                StartView(model: model)
+            } else {
+                BrowserView(model: model)
+            }
+        }
+        .background(Palette.window)
+        .sheet(isPresented: $model.collector.isReviewing) { ReviewSheet(model: model) }
+        .alert("Let Codex read your files?", isPresented: $model.ask.needsCodexConsent) {
+            Button("Allow Codex") { model.ask.giveCodexConsent() }
+            Button("Cancel", role: .cancel) { model.ask.declineCodexConsent() }
+        } message: {
+            Text(AskModel.codexWarning)
+        }
+    }
+}

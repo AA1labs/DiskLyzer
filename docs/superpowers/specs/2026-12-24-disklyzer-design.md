@@ -1,0 +1,177 @@
+# DiskLyzer design
+
+Status: approved · 2026-12-24
+
+"Decided" marks what the owner chose. "Proposed" marks calls made while writing this document.
+
+## Intent
+
+A native Mac app that shows where disk space went in a DaisyDisk-style sunburst, points out the folders worth cleaning, and explains any folder by asking the Claude or Codex CLI already on the Mac.
+
+## Goals
+
+- Find the largest and most wasteful folders at a glance.
+- Say which folders are safe to remove, and why.
+- Ask an AI what a folder is, what uses it, and what happens if it is deleted.
+- Remove selected folders safely.
+
+## Non-goals (first version)
+
+- App Store release, Windows or Linux, cloud storage scanning
+- Leech's 3D view, tile map and Git worktree review
+- Duplicate finding, scheduled cleaning
+
+## Anti-goals
+
+- The AI deleting anything, or its answer being the only reason something can be deleted.
+- File contents leaving the Mac without the user knowing.
+- Copying DaisyDisk's name, icon or artwork. The sunburst style is the reference, not the brand.
+
+## Approaches
+
+| Approach | Gain | Cost |
+|---|---|---|
+| **A. Swift app, porting Leech's logic (decided)** | Native look, good chat panel, toolchain already installed | A rewrite; Leech updates do not merge |
+| B. Fork Leech in Blood | Keeps the existing code and views | Very new language, few libraries, not installed |
+
+## Reference: Disko
+
+[Disko](https://github.com/RobinNaumann/disko) is a small Flutter app that stacks folders as labelled bars. Its repository has no licence, so DiskLyzer borrows ideas only and copies no code or artwork.
+
+- **Borrowed (proposed):** a Bars view with folder names on the blocks, file and folder counts, and Open in Terminal.
+- **Not borrowed:** its scanner. It reads one folder at a time, uses file length instead of allocated size, and hides read errors.
+
+## Constraints (proposed)
+
+- Swift 6, SwiftUI with AppKit where needed, macOS 15 or later, Apple silicon.
+- Project generated with XcodeGen. No third-party runtime dependencies.
+- Not sandboxed, because it must read the disk and launch CLIs. Signed for local use.
+- Leech's MIT copyright notice ships in the repository and the About window.
+
+## Screens
+
+```
++--------------------------------------------------------------------------+
+| o o o   < >   [Disks and Folders > Macintosh HD > Users]        [Rescan] |
+|                                          |                               |
+|            .-''''''-.                    |  Users              218.9 GB  |
+|         .-'  rings   '-.                 |  [All] [Problems]             |
+|        /    .------.    \                |  * Library   84 GB  Check     |
+|       |    ( 218.9  )    |               |  * Projects  61 GB            |
+|       |    (   GB   )    |               |  * .ollama   22 GB  Safe      |
+|        \    '------'    /                |  - smaller objects            |
+|         '-.          .-'                 |-------------------------------|
+|            '-......-'                    |  Ask about .ollama            |
+|                                          |  [Claude v]  [Ask]            |
+| (o) Collected: 3 items, 31 GB   [Review] |  answer streams here          |
++--------------------------------------------------------------------------+
+```
+
+1. **Start:** mounted volumes with used and free space, plus Choose Folder. If Full Disk Access is missing, explain the effect and link to the setting. Scanning still works without it.
+2. **Map:** dark theme. The centre shows the current folder's size.
+   - Click a folder to enter it, click the centre to go up. Back, forward and breadcrumb work.
+   - Hover highlights the segment and its list row, and shows name, size and path.
+   - Colours follow the angle around the ring. Files are grey and small entries merge into "smaller objects".
+   - The first rings are full depth; deeper levels become thin outer bands.
+   - A Problems toggle dims everything except flagged folders.
+   - The map grows during the scan.
+   - A Sunburst / Bars switch shows the same data as stacked, labelled bars. Sunburst is the default. Both views share one layout calculation, colours, selection and navigation.
+3. **List:** children by size with verdict badges. The Problems tab lists every flagged folder in the current scope, largest first, with category and age.
+4. **Collector:** drag segments or rows into it, or use the context menu. Review shows every path, size and verdict before anything moves.
+5. **Ask panel:** follows the current folder. Right-click > Ask targets another item without entering it. The panel header shows the item's size, file and folder counts, and last change. Asking is described below.
+
+Right-click offers Ask, Collect, Reveal in Finder, Open in Terminal and Copy Path. Colour is never the only signal: badges have text, and the list supports the keyboard and VoiceOver.
+
+At volume level the list also shows free space, purgeable space and "hidden space" (used space the scan could not account for).
+
+## Scanner
+
+Ported from Leech's `scan.blood` and `disk.blood`:
+
+- `getattrlistbulk` with up to 8 workers that send batches to a single owner of the tree.
+- Counts allocated size. Hard links and APFS clones count once.
+- Does not follow symlinks, cross mounts or download cloud-only files.
+- Files of 1 MB or more get their own node; smaller files count towards their folder.
+- Unreadable folders are counted and reported, never silently ignored.
+- Cancellable. The interface stays responsive during a scan.
+
+The tree uses compact mutable storage inside its owner, an intentional exception to the immutable-data rule because it can hold millions of nodes. The interface receives immutable snapshots.
+
+Scanning `/` must be tested against macOS's linked system and data volumes so nothing is missed or counted twice.
+
+## Problem folders
+
+Leech's name and marker rules are ported, including its protection for Git checkouts and incompletely read folders. Git worktrees are left out.
+
+| Verdict | Meaning | Examples |
+|---|---|---|
+| Safe | A tool rebuilds or downloads it again | `node_modules`, Rust `target`, DerivedData, package caches |
+| Check first | Probably recreatable, but costly or may hold state | AI models, app caches, Python environments, device support |
+| Keep | Removing it can break macOS or lose data | `/System`, `/Library`, home folder roots, Git checkouts |
+| No badge | No rule matched | Everything else |
+
+- Each verdict shows a one-line reason and how the folder comes back.
+- "Safe" is based on names and markers, so the interface calls it a recommendation, not a guarantee.
+- Unmatched folders can be collected, with a "not recognised" warning.
+
+## Deletion
+
+- Only the user can start it, from Review, with a confirmation showing the count and size.
+- Review offers two methods (decided): **Move to Trash**, the default, and **Delete Permanently**.
+  - Trash uses the macOS Trash API. The app says space returns only once the Trash is emptied.
+  - Permanent delete has its own confirmation saying it cannot be undone. It names the count, size and any "not recognised" or "Check first" items. Cancel is the default button. The choice is never remembered (proposed).
+  - Permanent delete never follows symlinks or crosses into another mounted volume. If it stops partway, the app says some contents are already gone.
+- "Keep" items and any folder containing one cannot be collected.
+- Immediately before each removal by either method, the app checks that the path is still the same folder (device and inode) and not a symlink. Changed items are skipped and reported.
+- Collected parents absorb collected children, so nothing is counted or removed twice.
+- Each removal succeeds or fails on its own, with a clear result for each.
+
+## Ask Claude or Codex
+
+- Runs only when the user presses Ask. A provider picker remembers the last choice.
+- Quick questions: What is this? Safe to delete? What uses it? How do I get it back? A text field takes free questions and follow-ups.
+- The prompt contains the path, size, dates, local verdict and reason, and the largest children by name and size. The exact text can be viewed before sending.
+- Answers stream in and can be cancelled. An answer opens with Safe, Check first, Keep or Unsure, labelled as AI opinion. It never changes the local verdict or the collector.
+- Folder names are untrusted text. The prompt marks them as data.
+- The app launches each CLI directly with an argument list, never through a shell, and sends the prompt on standard input. It works from an empty temporary folder.
+- It uses the user's existing CLI login and never reads or stores credentials.
+
+### Claude
+
+Tested on 2.1.356: a run with every tool disabled works and streams. By default Claude therefore sees only the prompt. "Let it look inside" is a per-question choice that enables only the Read, Glob and Grep tools, confined to that folder.
+
+### Codex
+
+- Codex runs in its read-only sandbox, so it cannot change files. **That sandbox does not stop it from reading files elsewhere on the disk.** The app says so and asks for consent before the first use.
+- Codex does not currently work on this Mac. Version 0.45.0 rejects the `xhigh` effort setting in its config and cannot use the configured model. The latest release is 0.180.0. Updating it is the likely fix and is the owner's step.
+- The integration will be tested against the updated version. If that version can disable its shell tool, the app will do so by default.
+
+Missing CLI, signed-out CLI, usage limit and timeout each get a plain message with the next step.
+
+## Code layout
+
+| Module | Responsibility |
+|---|---|
+| `Scanner` | Directory reading, workers, batches |
+| `DiskTree` | Tree, totals, snapshots |
+| `Rules` | Categories, verdicts, protected paths |
+| `MapLayout` | Sunburst and Bars geometry and hit testing, no interface code |
+| `Assistant` | Prompt building, CLI launching, stream parsing |
+| `Cleaner` | Collector rules, identity checks, Trash |
+| `App` | SwiftUI screens and state |
+
+All modules except `App` live in a Swift package so they can be tested without the interface.
+
+## Testing and acceptance
+
+- Tests first, with at least 80% coverage of the package.
+- Scanner tests use temporary folders with hard links, clones, symlinks and unreadable folders. Folder totals are compared with `du`.
+- Rules reuse the cases in Leech's test file where they apply.
+- Assistant tests use fake CLI programs, including failure and cancellation. One manual check runs each real CLI.
+- Deletion tests touch only temporary folders created by the test.
+- A real home folder scan is compared with DaisyDisk; differences are explained.
+- Drilling, hovering and scrolling stay smooth on a full-disk scan.
+
+## Left to the builder
+
+Animation timing, exact colours, ring count, batch sizes, prompt wording and icon.
