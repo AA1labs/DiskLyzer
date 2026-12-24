@@ -174,10 +174,32 @@ struct Draft: Identifiable, Sendable {
     #if DEBUG
     /// A fixed answer for checking the layout without starting a CLI.
     func showSample(for node: NodeID) {
-        let sample = "Verdict: Safe\n\nThis is **sample text** for checking the layout. No CLI was run.\n\n"
-            + "These are installed packages. They come back with `npm install`."
         turns[node] = [Turn(provider: .claude, question: QuickQuestion.safeToDelete.text,
-                            answer: sample, isRunning: false)]
+                            answer: Self.sample, isRunning: false)]
     }
+
+    private static let sample = """
+        Verdict: Safe
+
+        ## Installed packages
+
+        This is **sample text** for checking the layout. *No CLI was run.* See `package.json`.
+
+        | Item | Size | What it probably is |
+        |---|--:|---|
+        | `Library` | 93.8 GB | App data, settings and caches |
+        | `node_modules` | 3 MB | Packages that `npm install` brings back |
+
+        1. Close the project.
+           - Editors may hold files open.
+           - Stop any running server.
+        2. Delete the folder, then run:
+
+        ```sh
+        cd project && npm install --no-audit --no-fund --prefer-offline --loglevel=error
+        ```
+
+        > Local patches inside the folder are ~~kept~~ lost.
+        """
     #endif
 }

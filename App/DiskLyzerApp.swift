@@ -9,7 +9,8 @@ struct DiskLyzerApp: App {
     var body: some Scene {
         Window("DiskLyzer", id: "main") {
             RootView(model: model)
-                .frame(minWidth: 980, minHeight: 640)
+                .frame(minWidth: ChatPane.minimumWindowWidth(
+                    chatOpen: model.chat.isOpen && model.screen == .browser), minHeight: 640)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     delegate.model = model
@@ -21,6 +22,11 @@ struct DiskLyzerApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About DiskLyzer") { openWindow(id: "about") }
+            }
+            CommandGroup(after: .toolbar) {
+                Button(model.chat.isOpen ? "Hide Chat" : "Show Chat") { model.chat.isOpen.toggle() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                    .disabled(model.screen != .browser)
             }
             CommandGroup(after: .pasteboard) {
                 Button("Collect Selected") { model.collectSelected() }

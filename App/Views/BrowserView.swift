@@ -8,23 +8,31 @@ struct BrowserView: View {
         VStack(spacing: 0) {
             TopBar(model: model)
             Divider().overlay(Palette.separator)
+            columns
+        }
+        .ignoresSafeArea(edges: .top)
+    }
+
+    private var columns: some View {
+        GeometryReader { window in
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     notices
                     map
                     CollectorBar(model: model)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(minWidth: ChatPane.mapMinimumWidth, maxWidth: .infinity)
                 Divider().overlay(Palette.separator)
-                VSplitView {
-                    // Tall enough for the header, the volume footer and several rows.
-                    ItemListView(model: model).frame(minHeight: 330, maxHeight: .infinity)
-                    AskPanel(model: model).frame(minHeight: 260, idealHeight: 340, maxHeight: .infinity)
+                ItemListView(model: model)
+                    .frame(width: ChatPane.listWidth)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                if model.chat.isOpen {
+                    ChatResizeHandle(chat: model.chat, total: window.size.width)
+                    ChatSidebar(model: model)
+                        .frame(width: model.chat.width(fitting: window.size.width))
                 }
-                .frame(width: 400)
             }
         }
-        .ignoresSafeArea(edges: .top)
     }
 
     @ViewBuilder private var map: some View {
@@ -91,10 +99,18 @@ private struct TopBar: View {
             .labelsHidden()
             .fixedSize()
             Button("Rescan") { model.rescan() }
+            chatToggle
         }
         .padding(.leading, 84)
         .padding(.trailing, 12)
         .frame(height: 38)
+    }
+
+    private var chatToggle: some View {
+        let title = model.chat.isOpen ? "Hide Chat" : "Show Chat"
+        return Button { model.chat.isOpen.toggle() } label: { Image(systemName: "bubble.right") }
+            .accessibilityLabel(title)
+            .help(title)
     }
 
     private var breadcrumb: some View {

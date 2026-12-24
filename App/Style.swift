@@ -11,6 +11,8 @@ enum Palette {
     static let free = Color(white: 0.55)
     static let sheet = Color(red: 0x2F / 255, green: 0x30 / 255, blue: 0x35 / 255)
     static let field = Color(red: 0x22 / 255, green: 0x23 / 255, blue: 0x27 / 255)
+    static let bubble = Color.white.opacity(0.08)
+    static let code = Color.black.opacity(0.25)
 
     /// Vivid hues by angle, lighter with depth.
     static func color(hue: Double, depth: Int) -> Color {

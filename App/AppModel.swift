@@ -33,6 +33,7 @@ import Observation
     var isTyping = false
     var ask: AskModel
     var collector: CollectorModel
+    let chat: ChatPane
     private var rootURL: URL?
     private let stopQuestions: @Sendable () async -> Void
 
@@ -41,6 +42,7 @@ import Observation
         ask = AskModel(run: run ?? { client.ask($0, prompt: $1, lookInside: $2) }, defaults: defaults)
         stopQuestions = { await client.waitUntilStopped() }
         collector = CollectorModel(cleaner: cleaner)
+        chat = ChatPane(defaults: defaults)
         refreshVolumes()
     }
 
@@ -172,7 +174,10 @@ import Observation
 
     // MARK: Asking
 
-    func askAbout(_ id: NodeID) { askTarget = id == navigation.current ? nil : id }
+    func askAbout(_ id: NodeID) {
+        askTarget = id == navigation.current ? nil : id
+        chat.isOpen = true
+    }
 
     /// What would be sent about the current target.
     func draft(_ question: String, lookInside: Bool = false) -> Draft? {
