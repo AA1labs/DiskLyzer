@@ -73,6 +73,12 @@ public struct Cleaner: Sendable {
         }
     }
 
+    /// What is checked before a move to the Trash, for a move that the system carries out.
+    func check(_ path: String, is identity: FileIdentity) throws {
+        try verify(path, is: identity)
+        try ContentsCheck.safety(of: path, identity: identity)
+    }
+
     /// Moves a trashed item back to where it was, never over anything else.
     public func restore(_ item: CollectedItem, from trashed: URL) async throws {
         try await Task.detached { try putBack(item, from: trashed.path) }.value

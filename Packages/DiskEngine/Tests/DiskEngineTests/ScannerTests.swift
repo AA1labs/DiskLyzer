@@ -133,3 +133,17 @@ import Testing
         #expect(count < 401)
     }
 }
+
+@Test func partialUpdatesNameAFolderBeingRead() async throws {
+    let fx = try Fixture()
+    for index in 0..<20 { try fx.file("folder\(index)/a", size: 10) }
+    var scanner = DiskScanner(workers: 1, protected: .none)
+    scanner.hooks.interval = .milliseconds(1)
+    scanner.hooks.willList = { _ in usleep(30_000) }
+    var folders: [String] = []
+    for try await update in scanner.scan(root: URL(fileURLWithPath: fx.root)) {
+        if let folder = update.currentFolder { folders.append(folder) }
+        if update.isComplete { #expect(update.currentFolder == nil) }
+    }
+    #expect(!folders.isEmpty && folders.allSatisfy { $0.hasPrefix(fx.root) })
+}

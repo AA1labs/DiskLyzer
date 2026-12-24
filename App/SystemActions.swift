@@ -1,4 +1,5 @@
 import AppKit
+import DiskEngine
 
 /// Workspace and pasteboard actions. Paths are passed as URLs, never through a shell.
 @MainActor enum SystemActions {
@@ -28,6 +29,14 @@ import AppKit
         }
         NSWorkspace.shared.open([folder], withApplicationAt: terminal, configuration: .init()) { _, error in
             if let error { NSLog("Could not open Terminal: %@", error.localizedDescription) }
+        }
+    }
+
+    /// Asks every process of these apps to quit. Never forces one.
+    static func quit(_ apps: [InstalledApp]) {
+        for process in NSWorkspace.shared.runningApplications {
+            let one = RunningProcess(bundleIdentifier: process.bundleIdentifier, path: process.bundleURL?.path)
+            if !runningApps(among: apps, running: { [one] }).isEmpty { process.terminate() }
         }
     }
 

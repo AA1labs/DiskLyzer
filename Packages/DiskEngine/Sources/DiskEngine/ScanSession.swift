@@ -97,6 +97,11 @@ final class ScanSession: @unchecked Sendable {
         return String(decoding: oldest.value.job.path, as: UTF8.self)
     }
 
+    /// The path of the listing that started last.
+    private func currentFolder() -> String? {
+        active.max(by: { $0.key < $1.key }).map { String(decoding: $0.value.job.path, as: UTF8.self) }
+    }
+
     private func report(_ send: (ScanUpdate) -> Void) {
         var interval = hooks.interval
         var last = clock.now
@@ -113,14 +118,19 @@ final class ScanSession: @unchecked Sendable {
             interval = max(hooks.interval, (clock.now - began) * 10)
             last = clock.now
             reported = waiting
+            let current = currentFolder()
             lock.unlock()
-            if let snapshot { send(ScanUpdate(snapshot: snapshot, isComplete: false, waitingOn: waiting)) }
+            if let snapshot {
+                send(ScanUpdate(snapshot: snapshot, isComplete: false, waitingOn: waiting, currentFolder: current))
+            }
             lock.lock()
         }
         let snapshot = stopped ? nil : builder?.finished()
         builder = nil
         lock.unlock()
-        if let snapshot { send(ScanUpdate(snapshot: snapshot, isComplete: true, waitingOn: nil)) }
+        if let snapshot {
+            send(ScanUpdate(snapshot: snapshot, isComplete: true, waitingOn: nil, currentFolder: nil))
+        }
     }
 
     private func next() -> (ticket: Int, job: Work)? {

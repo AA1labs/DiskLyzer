@@ -63,24 +63,28 @@ A native Mac app that shows where disk space went in a DaisyDisk-style sunburst,
 |         '-.          .-'                 |-------------------------------|
 |            '-......-'                    |  Ask about .ollama            |
 |                                          |  [Claude v]  [Ask]            |
-| (o) Collected: 3 items, 31 GB   [Review] |  answer streams here          |
+| = 3 items · 31 GB      Clear [Review...] |  answer streams here          |
 +--------------------------------------------------------------------------+
 ```
 
 1. **Start:** mounted volumes with used and free space, plus Choose Folder. If Full Disk Access is missing, explain the effect and link to the setting. Scanning still works without it.
+   - Scanning happens here. The disk's row (or a row for the chosen folder) shows size found, item count, the folder being read, an indeterminate progress bar and Cancel. Other scans are disabled meanwhile. A stuck folder adds "Waiting for..." with Skip and Finish.
+   - The chart opens only when the scan has finished. Cancel or failure stays here. Rescan uses the same row and does not keep the previous result.
 2. **Map:** dark theme. The centre shows the current folder's size.
    - Click a folder to enter it, click the centre to go up. Back, forward and breadcrumb work.
+     The breadcrumb is a row of joined arrow segments, with the first in blue.
    - Hover highlights the segment and its list row, and shows name, size and path.
    - Colours follow the angle around the ring. Files are grey and small entries merge into "smaller objects".
    - The first rings are full depth; deeper levels become thin outer bands.
    - A Problems toggle dims everything except flagged folders.
-   - The map grows during the scan.
    - A Sunburst / Bars switch shows the same data as stacked, labelled bars. Sunburst is the default. Both views share one layout calculation, colours, selection and navigation.
-3. **List:** children by size with verdict badges. The Problems tab lists every flagged folder in the current scope, largest first, with category and age.
-4. **Collector:** drag segments or rows into it, or use the context menu. Review shows every path, size and verdict before anything moves.
+3. **List:** children by size with verdict badges. The Problems tab lists every flagged folder in the current scope, largest first, with category and the nearest parent folders that tell equal names apart.
+   - Selecting a problem expands it (one at a time; clicking again closes it): the rule's reason and category, what the verdict means, what removing it does, full location, size, file count and last change.
+   - Its buttons are Analyze with the chosen assistant, Move to Trash (Undo in the same place) and Show in Chart. Selecting never sends anything. Analyze makes the item the chat subject and asks one fixed question.
+4. **Review List:** drag segments or rows onto the footer under the chart, or use the context menu. Empty, it is one line; with items it shows count and size, Clear and Review. Review shows every path, size and verdict before anything moves.
 5. **Ask panel:** follows the current folder. Right-click > Ask targets another item without entering it. The panel header shows the item's size, file and folder counts, and last change. Asking is described below.
 
-Right-click offers Ask, Collect, Reveal in Finder, Open in Terminal and Copy Path. Colour is never the only signal: badges have text, and the list supports the keyboard and VoiceOver.
+Right-click offers Ask, Add to or Remove from Review List, Reveal in Finder, Open in Terminal and Copy Path. Colour is never the only signal: badges have text, and the list supports the keyboard and VoiceOver.
 
 At volume level the list also shows free space, purgeable space and "hidden space" (used space the scan could not account for).
 
@@ -112,7 +116,7 @@ Leech's name and marker rules are ported, including its protection for Git check
 
 - Each verdict shows a one-line reason and how the folder comes back.
 - "Safe" is based on names and markers, so the interface calls it a recommendation, not a guarantee.
-- Unmatched folders can be collected, with a "not recognised" warning.
+- Unmatched folders can be added to the Review List, with a "not recognised" warning.
 
 ## Deletion
 
@@ -124,18 +128,18 @@ Leech's name and marker rules are ported, including its protection for Git check
   - Trash uses the macOS Trash API. The app says space returns only once the Trash is emptied.
   - Permanent delete has its own confirmation saying it cannot be undone. It names the count, size and any "not recognised" or "Check first" items. Cancel is the default button. The choice is never remembered (proposed).
   - Permanent delete never follows symlinks or crosses into another mounted volume. If it stops partway, the app says some contents are already gone.
-- "Keep" items and any folder containing one cannot be collected.
+- "Keep" items and any folder containing one cannot be removed from the app.
 - Immediately before each removal by either method, the app checks that the path is still the same folder (device and inode) and not a symlink. Changed items are skipped and reported.
-- Collected parents absorb collected children, so nothing is counted or removed twice.
+- A listed parent absorbs listed children, so nothing is counted or removed twice.
 - Each removal succeeds or fails on its own, with a clear result for each.
-- Review can also be opened for one item suggested in the chat, to delete it permanently. It then holds exactly that item, and the collector's own content is kept for afterwards.
+- Review can also be opened for one item suggested in the chat, to delete it permanently. It then holds exactly that item, and the Review List's own content is kept for afterwards.
 
 ## Ask Claude or Codex
 
 - Runs only when the user presses Ask. A provider picker remembers the last choice.
 - Quick questions: What is this? Safe to delete? What uses it? How do I get it back? A text field takes free questions and follow-ups.
 - The prompt contains the path, size, dates, local verdict and reason, the largest children by name and size, and up to 20 flagged folders inside it with their relative path, size, category and local verdict. The exact text can be viewed before sending.
-- Answers stream in and can be cancelled. An answer opens with Safe, Check first, Keep or Unsure, labelled as AI opinion. It never changes the local verdict or the collector.
+- Answers stream in and can be cancelled. An answer opens with Safe, Check first, Keep or Unsure, labelled as AI opinion. It never changes the local verdict or the Review List.
 - Folder names are untrusted text. The prompt marks them as data.
 - The app launches each CLI directly with an argument list, never through a shell, and sends the prompt on standard input. It works from an empty temporary folder.
 - It uses the user's existing CLI login and never reads or stores credentials.
@@ -159,6 +163,22 @@ Tested on 2.1.356: a run with every tool disabled works and streams. By default 
 
 Missing CLI, signed-out CLI, usage limit and timeout each get a plain message with the next step.
 
+## Applications (uninstaller)
+
+A screen reached from the start screen, without a scan, and closed to a running one.
+
+- Engine (`DiskEngine/Applications`): `AppDiscovery` lists bundles (names first, sizes later; Apple's protected
+  apps left out, DiskLyzer itself refused). `RelatedFileFinder` reads the direct children of the usual library
+  folders once into a `RelatedIndex`, which answers any selection and measures each item once.
+- Certain: the app's identifier (with the usual endings), sandbox folders of the app or of a part whose
+  identifier extends it, declared app groups other than Apple's, launch items that start a program inside the
+  bundle. Everything else, and anything another installed app could own, is only possible. Items shared only
+  by ticked apps count as certain again.
+- Removal goes through `Cleaner` to the Trash. Bundles go first and an app's files stay if its bundle did not
+  move. A bundle that needs an administrator goes through `NSWorkspace.recycle`, so macOS asks for the
+  password; DiskLyzer has no helper and never raises its own rights. `/Library` items are only shown.
+- Undo restores a whole removal. Command-Z picks the newest removal, from a scan or from this screen.
+
 ## Code layout
 
 | Module | Responsibility |
@@ -168,7 +188,7 @@ Missing CLI, signed-out CLI, usage limit and timeout each get a plain message wi
 | `Rules` | Categories, verdicts, protected paths |
 | `MapLayout` | Sunburst and Bars geometry and hit testing, no interface code |
 | `Assistant` | Prompt building, CLI launching, stream parsing |
-| `Cleaner` | Collector rules, identity checks, Trash |
+| `Cleaner` | Review List rules, identity checks, Trash |
 | `App` | SwiftUI screens and state |
 
 All modules except `App` live in a Swift package so they can be tested without the interface.

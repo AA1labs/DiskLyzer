@@ -4,11 +4,13 @@ import SwiftUI
 /// Text and a symbol, so colour is never the only signal.
 struct VerdictBadge: View {
     let verdict: Verdict
+    /// Increased on a selected row, where the verdict's colour would be hard to read.
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         Label(verdict.title, systemImage: verdict.symbol)
             .font(.caption)
-            .foregroundStyle(verdict.tint)
+            .foregroundStyle(prominence == .increased ? Color.primary : verdict.tint)
             .lineLimit(1)
             .fixedSize()
     }

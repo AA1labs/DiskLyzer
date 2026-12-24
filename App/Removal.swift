@@ -18,6 +18,8 @@ struct RemovalLog {
     var errors: [NodeID: String] = [:]
     var busy: Set<NodeID> = []
     var changed: [NodeID: ContinuousClock.Instant] = [:]
+    /// When each item went to the Trash, to tell which removal was the latest.
+    var movedAt: [NodeID: ContinuousClock.Instant] = [:]
     /// Each move to Trash, oldest first.
     var moves: [[NodeID]] = []
     /// The move the bar above the collector offers to undo.
@@ -127,11 +129,16 @@ extension AppModel {
         }
     }
 
-    /// Command-Z: the last move to the Trash that can still be undone.
+    /// Command-Z: the newest move to the Trash that can still be undone, wherever it was made.
     func undoLast() async {
-        guard screen == .browser, collector.stage == .idle,
-              let last = removal.moves.last(where: { $0.contains(where: canUndo) }) else { return }
-        await undo(last)
+        guard collector.stage == .idle else { return }
+        let scanned = removal.moves.last { $0.contains(where: canUndo) }
+        let scannedAt = scanned?.compactMap { removal.movedAt[$0] }.max()
+        if let uninstalled = uninstall.lastRemovedAt, scannedAt.map({ uninstalled > $0 }) ?? true {
+            await uninstall.undo()
+        } else if let scanned {
+            await undo(scanned)
+        }
     }
 
     private func restore(_ id: NodeID) async {
@@ -196,6 +203,7 @@ extension AppModel {
         }
         let moved = results.filter { $0.error == nil && method == .trash }.map(\.item.id)
         if !moved.isEmpty { removal.moves.append(moved) }
+        for id in moved { removal.movedAt[id] = .now }
         if results.contains(where: { $0.error == nil }) { await rebuild() }
     }
 

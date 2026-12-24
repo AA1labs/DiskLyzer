@@ -10,6 +10,9 @@ enum Palette {
     static let hidden = Color(red: 0.62, green: 0.42, blue: 0.86)
     static let free = Color(white: 0.55)
     static let sheet = Color(red: 0x2F / 255, green: 0x30 / 255, blue: 0x35 / 255)
+    /// The breadcrumb's first segment, and the others.
+    static let home = Color(red: 0x3F / 255, green: 0x68 / 255, blue: 0xB8 / 255)
+    static let crumb = Color(red: 0x42 / 255, green: 0x47 / 255, blue: 0x52 / 255)
     static let field = Color(red: 0x22 / 255, green: 0x23 / 255, blue: 0x27 / 255)
     static let bubble = Color.white.opacity(0.08)
     static let code = Color.black.opacity(0.25)
@@ -60,6 +63,14 @@ extension Verdict {
         case .safe: "Safe"
         case .checkFirst: "Check first"
         case .keep: "Keep"
+        }
+    }
+
+    var meaning: String {
+        switch self {
+        case .safe: "A tool can recreate it. This is a recommendation from names and markers, not a guarantee."
+        case .checkFirst: "Look before removing it. It may be costly to get back or may hold state."
+        case .keep: "Keep it. Removing it can break macOS or lose data."
         }
     }
 

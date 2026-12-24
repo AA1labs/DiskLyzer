@@ -33,9 +33,9 @@ public enum CollectRefusal: Error, LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .scanRoot: "The scanned folder itself cannot be collected."
+        case .scanRoot: "The scanned folder itself cannot be removed by the app."
         case .protected: "This is protected, or contains something that is."
-        case .incomplete: "Parts of this folder could not be read, so it cannot be collected."
+        case .incomplete: "Parts of this folder could not be read, so it cannot be removed by the app."
         case .trashFolder: "This is in the Trash. Empty the Trash to free the space."
         case .unrepresentablePath: "The path of this item cannot be written exactly."
         case .scanInProgress: "Wait for the scan to finish."

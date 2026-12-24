@@ -54,8 +54,12 @@ private struct SuggestionRow: View {
         .overlay(alignment: .bottom) { Divider() }
         .contentShape(Rectangle())
         .contextMenu {
-            Button("Add to Collector") { model.collect(item.id) }
-                .disabled(!isFinished || state != .available)
+            if model.collector.contains(item.id) {
+                Button("Remove from Review List") { model.collector.drop(item.id) }
+            } else {
+                Button("Add to Review List") { model.collect(item.id) }
+                    .disabled(!isFinished || state != .available)
+            }
             Button("Delete Permanently...") { model.reviewSuggestions([item.id]) }
                 .disabled(!isFinished || state != .available)
         }

@@ -14,8 +14,11 @@ struct NodeMenu: View {
             Button("Ask") { model.askAbout(id) }
             Button("Move to Trash") { Task { await model.moveToTrash([id], announce: true) } }
                 .disabled(model.refusal(for: id) != nil)
-            Button("Collect") { model.collect(id) }
-                .disabled(!model.isComplete)
+            if model.collector.contains(id) {
+                Button("Remove from Review List") { model.collector.drop(id) }
+            } else {
+                Button("Add to Review List") { model.collect(id) }
+            }
             Divider()
             Button("Reveal in Finder") { path.map(SystemActions.reveal) }
                 .disabled(path == nil)

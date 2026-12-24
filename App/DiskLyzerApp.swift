@@ -34,7 +34,7 @@ struct DiskLyzerApp: App {
                     .keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandGroup(after: .pasteboard) {
-                Button("Collect Selected") { model.collectSelected() }
+                Button("Add to Review List") { model.collectSelected() }
                     .keyboardShortcut(.delete, modifiers: .command)
                     .disabled(!model.canCollectSelected)
             }
@@ -88,10 +88,10 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.screen == .start {
-                StartView(model: model)
-            } else {
-                BrowserView(model: model)
+            switch model.screen {
+            case .start: StartView(model: model)
+            case .browser: BrowserView(model: model)
+            case .applications: ApplicationsView(model: model)
             }
         }
         .background(Palette.window)

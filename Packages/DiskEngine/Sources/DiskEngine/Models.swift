@@ -50,6 +50,8 @@ public struct ScanUpdate: Sendable {
     public let isComplete: Bool
     /// The folder that has been listing longest when none has finished for 5 seconds.
     public let waitingOn: String?
+    /// A folder being read as the update was made. Nil between two folders and when complete.
+    public let currentFolder: String?
 }
 
 public enum ScanError: Error, LocalizedError {

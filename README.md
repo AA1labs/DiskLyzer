@@ -1,7 +1,7 @@
 # DiskLyzer
 
 A Mac app that shows where disk space went as a sunburst or as stacked bars, flags folders that a tool can
-rebuild, explains any folder by asking the Claude or Codex CLI, and removes what you collect.
+rebuild, explains any folder by asking the Claude or Codex CLI, and removes what you add to the Review List.
 
 ## Requirements
 
@@ -17,19 +17,40 @@ open DerivedData/Build/Products/Release/DiskLyzer.app
 
 To scan a folder at launch, run the app with `--scan <path>`.
 
+A scan runs on the start screen: the row of the disk or folder shows the size found, the item count, the
+folder being read and **Cancel**. The chart opens when the scan has finished. **Rescan** works the same way,
+and cancelling it stays on the start screen.
+
 ## Using it
 
-- Click a segment to enter a folder and the centre to go up. Right-click for Ask, Collect, Reveal in Finder,
+- Click a segment to enter a folder and the centre to go up. Right-click for Ask, Add to Review List, Reveal in Finder,
   Open in Terminal and Copy Path.
 - **Problems** lists flagged folders. "Safe" is a recommendation from names and markers, not a guarantee.
+  Select a row to see why it is listed, what removing it does and where it is, with **Analyze** (asks Claude
+  or Codex about that folder), **Move to Trash** and **Show in Chart**. Selecting a row sends nothing.
 - Right-click > **Move to Trash** moves an item at once. **Undo** in the bar, or Command-Z, puts it back.
-- Drag items to the collector at the bottom left, then **Review**. Move to Trash is the default and acts
+- Drag items to the Review List under the chart, then **Review...**. Move to Trash is the default and acts
   at once, with Undo All afterwards. Disk space returns after you empty the Trash, and emptying it ends
   Undo. Delete Permanently asks first and cannot be undone.
 
+## Applications
+
+**Applications** on the start screen lists the apps in `/Applications` and `~/Applications` and needs no scan.
+Tick one or more to see the files that belong to them.
+
+- Ticked from the start: files that carry the app's identifier, its container, and the shared folders only
+  its signature declares. **Possibly related** (name, maker or shared matches) starts unticked. Apple's shared
+  folders are always in that group.
+- Items in `/Library` are listed under **Needs an administrator, not removed** and are never moved.
+- **Move to Trash** acts at once. A running app has to quit first (**Quit Apps** asks it in the usual way).
+  Files of an app that could not be moved stay.
+- An app that needs an administrator is moved the way Finder does it, so macOS asks for your password.
+  Putting it back may need **Put Back** in Finder.
+- **Undo**, or Command-Z, puts the whole removal back until you empty the Trash or quit the app.
+
 ## Full Disk Access
 
-Without it some folders cannot be read. They show as hidden space and cannot be collected. Grant it in
+Without it some folders cannot be read. They show as hidden space and cannot be removed from the app. Grant it in
 System Settings, Privacy & Security, Full Disk Access, then reopen the app. The build is signed for local
 use only, so macOS may ask again after a rebuild.
 
@@ -42,7 +63,7 @@ flagged folders inside.
 this Mac, so the app asks for your consent before the first use.
 
 When an answer recommends removing something, a row for that folder appears beside the text, with the name,
-size and local verdict from the scan. **Move to Trash** acts at once, under the same checks as the collector,
+size and local verdict from the scan. **Move to Trash** acts at once, under the same checks as the Review List,
 and the button becomes **Undo**. **Move All to Trash** and **Undo All** do it for every row of the answer.
 Permanent delete is only in the row's right-click menu and keeps its Review and confirmation. Names that are
 not in the scan get no row.

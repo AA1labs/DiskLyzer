@@ -28,19 +28,23 @@ struct MapData: Sendable {
     var problems: [NodeInfo] = []
     /// Block ids of flagged folders and everything inside them.
     var flagged: Set<String> = []
-    /// Built from the final snapshot.
-    var isComplete = false
+    /// Where each problem is, short enough to tell items of one name apart.
+    var locations: [NodeID: String] = [:]
+    /// False until the first layout of a scan has been made.
+    var isComplete: Bool { info != nil }
 
     init() {}
 
-    init(snapshot: DiskSnapshot, node: NodeID, fill: Double, isComplete: Bool) {
+    init(snapshot: DiskSnapshot, node: NodeID, fill: Double) {
         self.node = node
-        self.isComplete = isComplete
         info = snapshot.info(node)
         layout = MapLayout(source: SnapshotSource(snapshot: snapshot), root: node, fill: fill)
         children = snapshot.children(of: node)
         looseBytes = snapshot.looseBytes(of: node)
         problems = snapshot.problems(in: node)
+        locations = ShortLocation.all(problems.map { found in
+            (found.id, snapshot.ancestors(of: found.id).compactMap { snapshot.info($0)?.name })
+        })
         let inside = snapshot.ancestors(of: node).contains { snapshot.info($0)?.isProblem ?? false }
         var marked: Set<NodeID> = inside ? [node] : []
         // Parents come before their children in the layout.
@@ -67,10 +71,8 @@ struct VolumeSpace: Sendable {
     var used: UInt64 { volume.total - min(volume.free, volume.total) }
     var hidden: UInt64 { used > scanned ? used - scanned : 0 }
 
-    /// While scanning the ring grows with what was found; afterwards free space is the only gap.
-    func fill(isComplete: Bool) -> Double {
-        min(Double(isComplete ? used : scanned) / Double(max(volume.total, 1)), 1)
-    }
+    /// The share of the ring in use, so that free space is the only gap.
+    var fill: Double { min(Double(used) / Double(max(volume.total, 1)), 1) }
 }
 
 enum Facts {

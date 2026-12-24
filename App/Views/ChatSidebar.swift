@@ -5,7 +5,6 @@ import SwiftUI
 /// The chat column: what is being asked about, the conversation, and the question field.
 struct ChatSidebar: View {
     @Bindable var model: AppModel
-    @State private var lookInside = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,11 +13,11 @@ struct ChatSidebar: View {
                 header(info)
                 Divider().overlay(Palette.separator)
                 ChatConversation(model: model, turns: model.ask.turns[model.target] ?? [], isBusy: model.ask.isRunning) {
-                    model.send($0, lookInside: lookInside)
+                    model.send($0, lookInside: model.looksInside)
                 }
                 .id(model.target)
                 if present != nil {
-                    ChatComposer(model: model, info: info, lookInside: $lookInside)
+                    ChatComposer(model: model, info: info, lookInside: $model.looksInside)
                 } else {
                     Text("This item is no longer in the scan.")
                         .font(.caption).foregroundStyle(.secondary).padding(12)
@@ -28,8 +27,6 @@ struct ChatSidebar: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Looking inside is chosen again for every item.
-        .onChange(of: model.target) { lookInside = false }
     }
 
     private func header(_ info: NodeInfo) -> some View {

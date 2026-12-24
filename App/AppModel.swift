@@ -4,16 +4,33 @@ import Foundation
 import Observation
 
 @Observable @MainActor final class AppModel {
-    enum Screen { case start, browser }
+    enum Screen { case start, browser, applications }
     enum Tab: String, CaseIterable { case all = "All", problems = "Problems" }
     enum ViewMode: String, CaseIterable { case sunburst = "Sunburst", bars = "Bars" }
+    typealias ScanFunction = @Sendable (URL, ScanControl) -> AsyncThrowingStream<ScanUpdate, Error>
+
+    /// The live figures of a running scan.
+    struct ScanProgress: Equatable {
+        let url: URL
+        var bytes: UInt64 = 0
+        var items = 0
+        var folder: String?
+
+        func updated(by update: ScanUpdate) -> ScanProgress {
+            let root = update.snapshot.info(0)
+            return ScanProgress(url: url, bytes: root?.bytes ?? 0,
+                                items: (root?.fileCount ?? 0) + (root?.folderCount ?? 0),
+                                folder: update.currentFolder ?? folder)
+        }
+    }
 
     private(set) var screen = Screen.start
     /// The scan's tree without what has since been removed.
     private(set) var snapshot: DiskSnapshot?
     /// The tree as scanned, from which `snapshot` is derived so that removals can be undone.
     private(set) var base: DiskSnapshot?
-    private(set) var isComplete = false
+    /// Nil unless a scan is running. The start screen shows it.
+    private(set) var scanning: ScanProgress?
     private(set) var scanError: String?
     private(set) var volume: VolumeInfo?
     private(set) var volumes: [VolumeInfo] = []
@@ -29,21 +46,35 @@ import Observation
     private(set) var waitingOn: String?
     private var scanControl = ScanControl()
     private var scanNumber = 0
-    var tab = Tab.all
+    var tab = Tab.all {
+        didSet { if tab != oldValue { expandedProblem = nil } }
+    }
+    /// The problem row that shows its details. It follows the selection.
+    var expandedProblem: ExpandedProblem?
+    /// The item for which "Let it look inside" is ticked.
+    var lookInsideTarget: NodeID?
     var viewMode = ViewMode.sunburst
     /// The block id under the pointer, shared by the map and the list.
     var hovered: String?
     /// The list selection, which "Collect Selected" acts on.
-    var selection: NodeID?
+    var selection: NodeID? {
+        didSet { if selection != oldValue { expandSelection() } }
+    }
     /// True while the question field has the keyboard, so Command-Delete edits text.
     var isTyping = false
     var ask: AskModel
     var collector: CollectorModel
     let chat: ChatPane
+    var uninstall: UninstallModel
     private var rootURL: URL?
     private let stopQuestions: @Sendable () async -> Void
+    private let scanFolder: ScanFunction
 
-    init(ask run: AskFunction? = nil, cleaner: Cleaner = Cleaner(), defaults: UserDefaults = .standard) {
+    init(ask run: AskFunction? = nil, cleaner: Cleaner = Cleaner(), defaults: UserDefaults = .standard,
+         scanFolder: @escaping ScanFunction = { DiskScanner().scan(root: $0, control: $1) },
+         uninstall: UninstallModel? = nil) {
+        self.scanFolder = scanFolder
+        self.uninstall = uninstall ?? UninstallModel()
         let client = AssistantClient()
         ask = AskModel(run: run ?? { client.ask($0, prompt: $1, lookInside: $2) }, defaults: defaults)
         stopQuestions = { await client.waitUntilStopped() }
@@ -74,10 +105,20 @@ import Observation
 
     func refreshVolumes() { volumes = VolumeInfo.mounted() }
 
+    var isComplete: Bool { snapshot != nil }
+
+    /// The disk whose row shows the scan. Nil when a folder is being scanned.
+    var scanRow: URL? {
+        guard let path = scanning?.url.resolvingSymlinksInPath().path else { return nil }
+        return volumes.first { $0.url.path == path }?.url
+    }
+
     // MARK: Scanning
 
     /// Node ids belong to one scan, so the tree stays until a removal is over.
-    private var isRemoving: Bool { removal.pending > 0 || collector.stage == .removing }
+    private var isRemoving: Bool {
+        removal.pending > 0 || collector.stage == .removing || uninstall.isRemoving
+    }
 
     func scan(_ url: URL) {
         guard !isRemoving else { return }
@@ -86,12 +127,13 @@ import Observation
         rootURL = url
         snapshot = nil
         base = nil
-        isComplete = false
         scanError = nil
         navigation = Navigation()
         map = MapData()
         hovered = nil
         selection = nil
+        expandedProblem = nil
+        lookInsideTarget = nil
         askTarget = nil
         departedTarget = nil
         removal = RemovalLog(settle: removal.settle)
@@ -103,34 +145,52 @@ import Observation
         refreshVolumes()
         let path = url.resolvingSymlinksInPath().path
         volume = volumes.first { $0.url.path == path }
-        screen = .browser
-        let control = scanControl
+        screen = .start
+        scanning = ScanProgress(url: url)
+        start(url)
+    }
+
+    private func start(_ url: URL) {
+        let stream = scanFolder(url, scanControl)
         scanTask = Task { [weak self] in
             do {
-                for try await update in DiskScanner().scan(root: url, control: control) {
+                for try await update in stream {
                     if Task.isCancelled { return }
                     self?.receive(update)
                 }
             } catch {
-                self?.fail(error)
+                if !Task.isCancelled { self?.fail(error) }
             }
         }
     }
 
     private func receive(_ update: ScanUpdate) {
+        waitingOn = update.waitingOn
+        guard update.isComplete else {
+            scanning = scanning?.updated(by: update)
+            return
+        }
+        scanning = nil
         base = update.snapshot
         snapshot = update.snapshot
-        isComplete = update.isComplete
-        waitingOn = update.waitingOn
+        screen = .browser
         refreshLayout()
     }
 
     /// Gives up on folders that do not answer and finishes with what was read.
     func skipWaiting() { scanControl.skipWaiting() }
 
+    /// Stops the scan and throws away what it had read.
+    func cancelScan() {
+        scanTask?.cancel()
+        scanning = nil
+        waitingOn = nil
+    }
+
     private func fail(_ error: Error) {
+        scanning = nil
+        waitingOn = nil
         scanError = error.localizedDescription
-        screen = .start
     }
 
     func rescan() {
@@ -138,12 +198,18 @@ import Observation
     }
 
     func showStart() {
-        guard !isRemoving else { return }
-        scanTask?.cancel()
-        waitingOn = nil
+        guard !isRemoving, scanning == nil else { return }
         ask.cancel()
         refreshVolumes()
         screen = .start
+    }
+
+    /// The installed apps need no scan, but wait while one is running.
+    func showApplications() {
+        guard scanning == nil, !isRemoving else { return }
+        ask.cancel()
+        screen = .applications
+        uninstall.open()
     }
 
     // MARK: Navigation
@@ -160,6 +226,8 @@ import Observation
     private func move(to next: Navigation) {
         guard next != navigation else { return }
         navigation = next
+        expandedProblem = nil
+        lookInsideTarget = nil
         askTarget = nil
         departedTarget = nil
         hovered = nil
@@ -171,11 +239,10 @@ import Observation
         layoutTask?.cancel()
         guard let snapshot else { return }
         let node = navigation.current
-        let complete = isComplete
-        let fill = node == 0 ? space?.fill(isComplete: complete) ?? 1 : 1
+        let fill = node == 0 ? space?.fill ?? 1 : 1
         layoutTask = Task { [weak self] in
             let data = await Task.detached {
-                MapData(snapshot: snapshot, node: node, fill: fill, isComplete: complete)
+                MapData(snapshot: snapshot, node: node, fill: fill)
             }.value
             if !Task.isCancelled { self?.show(data) }
         }
@@ -189,6 +256,7 @@ import Observation
     // MARK: Asking
 
     func askAbout(_ id: NodeID) {
+        if id != target { lookInsideTarget = nil }
         askTarget = id == navigation.current ? nil : id
         departedTarget = nil
         chat.isOpen = true
@@ -225,6 +293,17 @@ import Observation
             hovered = "\(id)"
         }
     }
+
+    #if DEBUG
+    /// Fixed figures for checking the start screen without scanning.
+    func showSampleScan(waiting: Bool) {
+        let url = URL(fileURLWithPath: "/", isDirectory: true)
+        scanning = ScanProgress(url: url, bytes: 128_400_000_000, items: 1_284_113,
+                                folder: "/Users/sample/Library/Developer/Xcode/DerivedData/Sample-abcdefgh/Build/"
+                                    + "Intermediates.noindex/Sample.build/Debug/Objects-normal/arm64")
+        waitingOn = waiting ? "/Users/sample/Library/CloudStorage/Drive" : nil
+    }
+    #endif
 
     // MARK: Collecting and removing
 

@@ -51,6 +51,14 @@ import Observation
 
     func clearRefusal() { refusal = nil }
 
+    func contains(_ id: NodeID) -> Bool { collection.items.contains { $0.id == id } }
+
+    func clear() {
+        guard stage == .idle else { return }
+        collection = DiskEngine.Collection()
+        refusal = nil
+    }
+
     func openReview() {
         guard stage == .idle, !collection.items.isEmpty else { return }
         stage = .review

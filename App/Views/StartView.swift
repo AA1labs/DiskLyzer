@@ -12,19 +12,16 @@ struct StartView: View {
                 if let error = model.scanError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
-                VStack(spacing: 0) {
-                    ForEach(model.volumes) { volume in
-                        VolumeRow(volume: volume) { model.scan(volume.url) }
-                        Divider().overlay(Palette.separator)
-                    }
-                }
+                rows
                 HStack {
                     Button("Choose Folder...") {
                         if let url = SystemActions.chooseFolder() { model.scan(url) }
                     }
                     .keyboardShortcut("o")
+                    .disabled(model.scanning != nil)
                     Spacer()
                 }
+                applications
                 if !hasFullAccess { accessNotice }
             }
             .frame(maxWidth: 680)
@@ -37,11 +34,50 @@ struct StartView: View {
         }
     }
 
+    private var rows: some View {
+        VStack(spacing: 0) {
+            ForEach(model.volumes) { volume in
+                if let progress = model.scanning, model.scanRow == volume.url {
+                    ScanRow(model: model, progress: progress, name: volume.name, symbol: "internaldrive")
+                } else {
+                    VolumeRow(volume: volume) { model.scan(volume.url) }
+                        .disabled(model.scanning != nil)
+                }
+                Divider().overlay(Palette.separator)
+            }
+            if let progress = model.scanning, model.scanRow == nil {
+                ScanRow(model: model, progress: progress,
+                        name: DisplayText.escaped(progress.url.lastPathComponent), symbol: "folder")
+                Divider().overlay(Palette.separator)
+            }
+        }
+    }
+
+    private var applications: some View {
+        VStack(spacing: 0) {
+            Divider().overlay(Palette.separator)
+            HStack(spacing: 14) {
+                Image(systemName: "square.grid.2x2").font(.system(size: 26, weight: .light))
+                    .frame(width: 32).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Applications").font(.title3.weight(.light))
+                    Text("Uninstall apps and their files").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Open") { model.showApplications() }
+                    .accessibilityLabel("Open Applications")
+                    .disabled(model.scanning != nil)
+            }
+            .padding(.vertical, 12)
+            Divider().overlay(Palette.separator)
+        }
+    }
+
     private var accessNotice: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Full Disk Access is off", systemImage: "lock.shield")
             Text("Scanning still works, but some folders cannot be read, so their size shows as hidden space "
-                 + "and they cannot be collected.")
+                 + "and they cannot be removed from the app.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open Full Disk Access Settings") { SystemActions.openFullDiskAccessSettings() }

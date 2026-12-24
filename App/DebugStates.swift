@@ -6,12 +6,20 @@ import AppKit
 @MainActor enum DebugStates {
     static func apply(to model: AppModel) {
         guard let state = LaunchOptions.value("--ui") else { return announce(model) }
+        if state == "scanning" || state == "waiting" {
+            model.showSampleScan(waiting: state == "waiting")
+        }
         Task {
             await model.scanTask?.value
             await model.layoutTask?.value
-            show(state, in: model)
+            if state.hasPrefix("apps") {
+                await DebugApps.show(state, in: model)
+            } else {
+                show(state, in: model)
+            }
             try? await Task.sleep(for: .seconds(1))
             resize()
+            if LaunchOptions.value("--focus") == "list" { focusList() }
             announce(model)
         }
     }
@@ -20,6 +28,19 @@ import AppKit
         let flagged = model.map.problems.first
         switch state {
         case "bars": model.viewMode = .bars
+        case "deep":
+            while let next = model.snapshot?.children(of: model.navigation.current).first(where: { $0.kind == .folder }) {
+                model.enter(next.id)
+            }
+        case "list-filled":
+            for info in model.map.problems { model.collect(info.id) }
+        case "problem-collapsed": model.tab = .problems
+        case "problem-expanded":
+            model.tab = .problems
+            model.selection = flagged?.id
+        case "problem-protected":
+            model.tab = .problems
+            model.selection = model.map.problems.first { model.refusal(for: $0.id) != nil }?.id
         case "problems": model.tab = .problems
         case "ask", "chat-empty", "chat-hidden":
             guard let flagged else { return }
@@ -41,6 +62,21 @@ import AppKit
         }
     }
 
+    /// `--focus list` gives the list the keyboard, so that its selection is drawn as in use.
+    private static func focusList() {
+        NSApp.activate()
+        guard let window = NSApp.windows.first(where: \.isVisible), let content = window.contentView else { return }
+        window.makeKeyAndOrderFront(nil)
+        var queue = [content]
+        while let view = queue.popLast() {
+            if view is NSTableView {
+                window.makeFirstResponder(view)
+                return
+            }
+            queue += view.subviews
+        }
+    }
+
     /// `--size min` or `--size default`.
     private static func resize() {
         guard let size = LaunchOptions.value("--size"),
@@ -48,9 +84,23 @@ import AppKit
         window.setContentSize(size == "min" ? window.contentMinSize : NSSize(width: 1240, height: 800))
     }
 
+    /// `--shot <file.png>` draws the window into a file, which needs no screen recording permission.
+    private static func save() {
+        guard let file = LaunchOptions.value("--shot"),
+              let view = NSApp.windows.first(where: \.isVisible)?.contentView?.superview,
+              let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: image)
+        do {
+            try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+        } catch {
+            NSLog("Could not save the picture: %@", error.localizedDescription)
+        }
+    }
+
     private static func announce(_ model: AppModel) {
         Task {
             try? await Task.sleep(for: .seconds(1))
+            save()
             let numbers = NSApp.windows.filter(\.isVisible).map { "\($0.windowNumber)" }.joined(separator: " ")
             FileHandle.standardError.write(Data("WINDOWS \(numbers)\n".utf8))
         }

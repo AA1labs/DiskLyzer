@@ -235,7 +235,6 @@ private func defaults() -> UserDefaults {
         let space = VolumeSpace(volume: volume, scanned: 0)
         #expect(space.hidden == volume.total - volume.free)
         #expect(VolumeSpace(volume: volume, scanned: volume.total * 2).hidden == 0)
-        #expect(space.fill(isComplete: true) > space.fill(isComplete: false))
-        #expect(space.fill(isComplete: true) <= 1)
+        #expect(space.fill > 0 && space.fill <= 1)
     }
 }

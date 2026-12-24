@@ -40,9 +40,7 @@ struct BrowserView: View {
     }
 
     @ViewBuilder private var map: some View {
-        if model.snapshot == nil {
-            ProgressView("Scanning...").frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.viewMode == .sunburst {
+        if model.viewMode == .sunburst {
             SunburstView(model: model)
         } else {
             BarsView(model: model)
@@ -50,15 +48,6 @@ struct BrowserView: View {
     }
 
     @ViewBuilder private var notices: some View {
-        if let path = model.waitingOn {
-            HStack {
-                Text("Waiting for \(DisplayText.escaped(path)). macOS may be asking for permission.")
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Skip and Finish") { model.skipWaiting() }
-            }
-            .font(.callout)
-            .padding([.top, .horizontal], 12)
-        }
         if model.collector.hasPartialFailure {
             HStack {
                 Label("A delete stopped partway, so sizes are out of date.", systemImage: "exclamationmark.triangle")
@@ -92,10 +81,6 @@ private struct TopBar: View {
                 .accessibilityLabel("Forward")
             breadcrumb
             Spacer(minLength: 8)
-            if !model.isComplete {
-                ProgressView().controlSize(.small)
-                Text("Scanning").foregroundStyle(.secondary)
-            }
             Picker("View", selection: $model.viewMode) {
                 ForEach(AppModel.ViewMode.allCases, id: \.self) { Text($0.rawValue) }
             }
@@ -118,18 +103,9 @@ private struct TopBar: View {
     }
 
     private var breadcrumb: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                Button("Disks and Folders") { model.showStart() }
-                ForEach(model.breadcrumb) { info in
-                    Image(systemName: "chevron.compact.right").foregroundStyle(.secondary)
-                    Button(model.title(of: info)) { model.enter(info.id) }
-                        .fontWeight(info.id == model.navigation.current ? .semibold : .regular)
-                }
-            }
-            .buttonStyle(.plain)
+        let folders = model.breadcrumb.enumerated().map { index, info in
+            BreadcrumbBar.Step(id: index + 1, title: model.title(of: info)) { model.enter(info.id) }
         }
-        .defaultScrollAnchor(.leading, for: .alignment)
-        .defaultScrollAnchor(.trailing, for: .initialOffset)
+        return BreadcrumbBar(steps: [.init(id: 0, title: "Disks and Folders") { model.showStart() }] + folders)
     }
 }
