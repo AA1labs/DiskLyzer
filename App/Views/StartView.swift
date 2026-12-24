@@ -40,7 +40,7 @@ struct StartView: View {
                 if let progress = model.scanning, model.scanRow == volume.url {
                     ScanRow(model: model, progress: progress, name: volume.name, symbol: "internaldrive")
                 } else {
-                    VolumeRow(volume: volume) { model.scan(volume.url) }
+                    VolumeRow(model: model, volume: volume)
                         .disabled(model.scanning != nil)
                 }
                 Divider().overlay(Palette.separator)
@@ -48,6 +48,10 @@ struct StartView: View {
             if let progress = model.scanning, model.scanRow == nil {
                 ScanRow(model: model, progress: progress,
                         name: DisplayText.escaped(progress.url.lastPathComponent), symbol: "folder")
+                Divider().overlay(Palette.separator)
+            }
+            if let folder = model.finishedScan, model.finishedRow == nil {
+                FolderRow(model: model, url: folder)
                 Divider().overlay(Palette.separator)
             }
         }
@@ -87,8 +91,8 @@ struct StartView: View {
 }
 
 private struct VolumeRow: View {
+    let model: AppModel
     let volume: VolumeInfo
-    let scan: () -> Void
 
     private var usedShare: Double {
         Double(volume.total - min(volume.free, volume.total)) / Double(max(volume.total, 1))
@@ -107,10 +111,66 @@ private struct VolumeRow: View {
                 ProgressView(value: usedShare)
                     .tint(usedShare > 0.9 ? .red : .accentColor)
                     .accessibilityLabel("Used space")
+                if isScanned { ScanAge(model: model) }
             }
-            Button("Scan", action: scan)
-                .accessibilityLabel("Scan \(volume.name)")
+            if isScanned {
+                FinishedScanButtons(model: model, url: volume.url, name: volume.name)
+            } else {
+                Button("Scan") { model.scan(volume.url) }
+                    .accessibilityLabel("Scan \(volume.name)")
+            }
         }
         .padding(.vertical, 12)
+    }
+
+    private var isScanned: Bool { model.finishedRow == volume.url }
+}
+
+/// A scanned folder, which has no disk row of its own.
+private struct FolderRow: View {
+    let model: AppModel
+    let url: URL
+
+    var body: some View {
+        let name = DisplayText.escaped(url.lastPathComponent)
+        HStack(spacing: 14) {
+            Image(systemName: "folder").font(.system(size: 30, weight: .light)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(name).font(.title3.weight(.light)).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Text(Format.bytes(model.snapshot?.info(0)?.bytes ?? 0)).foregroundStyle(.secondary)
+                }
+                ScanAge(model: model)
+            }
+            FinishedScanButtons(model: model, url: url, name: name)
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+private struct ScanAge: View {
+    let model: AppModel
+
+    var body: some View {
+        // The age keeps up while the screen stays open.
+        TimelineView(.periodic(from: .now, by: 30)) { _ in
+            Text("Scanned \(Format.age(model.scannedAt))").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct FinishedScanButtons: View {
+    let model: AppModel
+    let url: URL
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Rescan") { model.scan(url) }
+                .accessibilityLabel("Rescan \(name)")
+            Button("Open") { model.showResults() }
+                .accessibilityLabel("Open the finished scan of \(name)")
+        }
     }
 }

@@ -32,6 +32,8 @@ import Observation
     /// Nil unless a scan is running. The start screen shows it.
     private(set) var scanning: ScanProgress?
     private(set) var scanError: String?
+    /// When the scan that is still open finished.
+    private(set) var scannedAt: Date?
     private(set) var volume: VolumeInfo?
     private(set) var volumes: [VolumeInfo] = []
     private(set) var navigation = Navigation()
@@ -108,8 +110,16 @@ import Observation
     var isComplete: Bool { snapshot != nil }
 
     /// The disk whose row shows the scan. Nil when a folder is being scanned.
-    var scanRow: URL? {
-        guard let path = scanning?.url.resolvingSymlinksInPath().path else { return nil }
+    var scanRow: URL? { scanning.flatMap { disk(at: $0.url) } }
+
+    /// The finished scan that the start screen can open again.
+    var finishedScan: URL? { snapshot == nil || scanning != nil ? nil : rootURL }
+
+    /// The disk whose row offers the finished scan. Nil when a folder was scanned.
+    var finishedRow: URL? { finishedScan.flatMap(disk) }
+
+    private func disk(at url: URL) -> URL? {
+        let path = url.resolvingSymlinksInPath().path
         return volumes.first { $0.url.path == path }?.url
     }
 
@@ -127,6 +137,7 @@ import Observation
         rootURL = url
         snapshot = nil
         base = nil
+        scannedAt = nil
         scanError = nil
         navigation = Navigation()
         map = MapData()
@@ -173,6 +184,7 @@ import Observation
         scanning = nil
         base = update.snapshot
         snapshot = update.snapshot
+        scannedAt = .now
         screen = .browser
         refreshLayout()
     }
@@ -202,6 +214,12 @@ import Observation
         ask.cancel()
         refreshVolumes()
         screen = .start
+    }
+
+    /// Opens the finished scan where it was left, without scanning again.
+    func showResults() {
+        guard finishedScan != nil, !isRemoving else { return }
+        screen = .browser
     }
 
     /// The installed apps need no scan, but wait while one is running.

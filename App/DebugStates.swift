@@ -28,6 +28,7 @@ import AppKit
         let flagged = model.map.problems.first
         switch state {
         case "bars": model.viewMode = .bars
+        case "home": model.showStart()
         case "deep":
             while let next = model.snapshot?.children(of: model.navigation.current).first(where: { $0.kind == .folder }) {
                 model.enter(next.id)

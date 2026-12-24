@@ -70,6 +70,7 @@ A native Mac app that shows where disk space went in a DaisyDisk-style sunburst,
 1. **Start:** mounted volumes with used and free space, plus Choose Folder. If Full Disk Access is missing, explain the effect and link to the setting. Scanning still works without it.
    - Scanning happens here. The disk's row (or a row for the chosen folder) shows size found, item count, the folder being read, an indeterminate progress bar and Cancel. Other scans are disabled meanwhile. A stuck folder adds "Waiting for..." with Skip and Finish.
    - The chart opens only when the scan has finished. Cancel or failure stays here. Rescan uses the same row and does not keep the previous result.
+   - Going back here keeps the last finished scan. Its row shows its age, Open and Rescan.
 2. **Map:** dark theme. The centre shows the current folder's size.
    - Click a folder to enter it, click the centre to go up. Back, forward and breadcrumb work.
      The breadcrumb is a row of joined arrow segments, with the first in blue.

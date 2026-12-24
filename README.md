@@ -19,7 +19,8 @@ To scan a folder at launch, run the app with `--scan <path>`.
 
 A scan runs on the start screen: the row of the disk or folder shows the size found, the item count, the
 folder being read and **Cancel**. The chart opens when the scan has finished. **Rescan** works the same way,
-and cancelling it stays on the start screen.
+and cancelling it stays on the start screen. Going back to the start screen keeps the last finished scan:
+**Open** shows it again where you left it, until you scan something else or quit.
 
 ## Using it
 

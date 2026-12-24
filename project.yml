@@ -38,6 +38,10 @@ targets:
         INFOPLIST_KEY_NSNetworkVolumesUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: "Includes work ported from Leech, Copyright (c) 2026 Cyril Tovena."
+      configs:
+        # Its own identifier, so that running the tests leaves an open installed copy alone.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: local.disklyzer.app.debug
     dependencies:
       - package: DiskEngine
       - package: DiskInsight

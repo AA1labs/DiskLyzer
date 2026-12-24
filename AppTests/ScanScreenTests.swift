@@ -109,6 +109,29 @@ private func read(_ fixture: Fixture) async throws -> DiskSnapshot {
         #expect(model.screen == .start && model.scanning == nil && model.scanError != nil)
     }
 
+    @Test func aFinishedScanOpensAgainWithoutScanning() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let snapshot = try await read(fixture)
+        let fake = FakeScan()
+        let model = fake.model()
+        #expect(model.finishedScan == nil)
+        model.showResults()
+        #expect(model.screen == .start)
+        model.scan(fixture.root)
+        #expect(model.finishedScan == nil)
+        fake.send(snapshot, complete: true)
+        await model.scanTask?.value
+        let folder = try #require(model.snapshot?.children(of: 0).first { $0.kind == .folder }?.id)
+        model.enter(folder)
+        model.showStart()
+        #expect(model.screen == .start && model.finishedScan == fixture.root && model.scannedAt != nil)
+        #expect(model.finishedRow == nil)
+        model.showResults()
+        #expect(model.screen == .browser && model.scanning == nil)
+        #expect(model.navigation.current == folder)
+    }
+
     @Test func rescanUsesTheStartScreen() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
