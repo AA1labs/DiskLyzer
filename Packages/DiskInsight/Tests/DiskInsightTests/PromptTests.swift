@@ -47,12 +47,12 @@ private func factsJSON(_ prompt: String) throws -> [String: Any] {
         #expect(listed.first?["localVerdict"] as? String == "safe")
     }
 
-    @Test func asksForTheRemovalBlockWithoutWritingAFence() {
+    @Test func asksForOneMarkerPerLine() {
         let prompt = PromptBuilder().prompt(facts: facts(), history: [], question: "q")
-        for part in ["disklyzer-remove", "12", "under 12 words", "would keep", "deleted"] {
+        for part in ["[[remove: ", "its own line", "12", "would keep", "deleted"] {
             #expect(prompt.contains(part))
         }
-        #expect(!prompt.contains("```"))
+        #expect(!prompt.contains("disklyzer-remove") && !prompt.contains("```"))
     }
 
     @Test func keepsTwentyLargestChildren() throws {

@@ -1,4 +1,5 @@
 import AppKit
+import DiskEngine
 import DiskInsight
 import SwiftUI
 
@@ -15,7 +16,7 @@ struct ChatConversation: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if turns.isEmpty { quickQuestions }
-                ForEach(turns) { TurnView(model: model, turn: $0) }
+                ForEach(turns) { TurnView(model: model, node: model.target, turn: $0) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,6 +65,7 @@ extension QuickQuestion {
 
 private struct TurnView: View {
     let model: AppModel
+    let node: NodeID
     let turn: Turn
 
     var body: some View {
@@ -74,14 +76,19 @@ private struct TurnView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             let answer = turn.shownAnswer
-            if !answer.isEmpty { MarkdownView(source: answer).equatable() }
-            if turn.isRunning && answer.isEmpty { ProgressView().controlSize(.small) }
+            let segments = turn.shownSegments
+            let hasContent = !answer.isEmpty || segments.contains { if case .item = $0 { true } else { false } }
+            if hasContent {
+                MarkdownView(segments: segments, rows: RowContext(model: model, node: node, turn: turn.id))
+                    .equatable()
+            }
+            if turn.isRunning && !hasContent { ProgressView().controlSize(.small) }
             if let error = turn.error {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
                     .textSelection(.enabled)
             }
             if !turn.isRunning && !answer.isEmpty { CopyButton(text: answer) }
-            if let list = turn.suggestions { SuggestionRows(model: model, provider: turn.provider, list: list) }
+            if !turn.isRunning && turn.error == nil { AnswerFooter(model: model, turn: turn) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

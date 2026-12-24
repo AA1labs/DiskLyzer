@@ -12,6 +12,8 @@ struct NodeMenu: View {
             Text(DisplayText.escaped(info.name))
             Divider()
             Button("Ask") { model.askAbout(id) }
+            Button("Move to Trash") { Task { await model.moveToTrash([id], announce: true) } }
+                .disabled(model.refusal(for: id) != nil)
             Button("Collect") { model.collect(id) }
                 .disabled(!model.isComplete)
             Divider()

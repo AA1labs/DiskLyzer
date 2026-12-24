@@ -32,12 +32,11 @@ import AppKit
             if state == "suggest-review", let first = model.ask.turns[0]?.last?.suggestions?.items.first {
                 model.reviewSuggestions([first.id])
             }
-        case "review", "confirm-permanent", "confirm-trash":
+        case "review", "confirm-permanent":
             for info in model.map.problems { model.collect(info.id) }
             for info in model.map.children where info.name == "media" { model.collect(info.id) }
             model.collector.openReview()
-            if state == "confirm-permanent" { model.collector.request(.permanent) }
-            if state == "confirm-trash" { model.collector.request(.trash) }
+            if state == "confirm-permanent" { model.collector.requestPermanent() }
         default: break
         }
     }

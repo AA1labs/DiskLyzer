@@ -116,8 +116,11 @@ Leech's name and marker rules are ported, including its protection for Git check
 
 ## Deletion
 
-- Only the user can start it, from Review, with a confirmation showing the count and size.
-- Review offers two methods (decided): **Move to Trash**, the default, and **Delete Permanently**.
+- Only the user can start it. **Moving to the Trash takes one click and can be undone (decided by the owner).** It needs no Review or confirmation. Deleting permanently is only possible from Review, with a confirmation showing the count and size.
+- One-click Move to Trash is offered in chat rows and in the list and map menu. A second click within 0.6 seconds of a change is ignored.
+- Undo moves the item back only if the Trash still holds the same object, its folder is reached without links, and nothing has its old name (an exclusive rename, never an overwrite). An item inside a trashed folder can be undone after the folder. Rescan, emptying the Trash and permanent delete end Undo.
+- The shown tree is the scanned tree minus what was removed, so undo works in any order. Operations run one at a time and quitting waits for them.
+- Review offers two methods (decided): **Move to Trash**, the default, which acts at once and offers Undo All, and **Delete Permanently**.
   - Trash uses the macOS Trash API. The app says space returns only once the Trash is emptied.
   - Permanent delete has its own confirmation saying it cannot be undone. It names the count, size and any "not recognised" or "Check first" items. Cancel is the default button. The choice is never remembered (proposed).
   - Permanent delete never follows symlinks or crosses into another mounted volume. If it stops partway, the app says some contents are already gone.
@@ -125,7 +128,7 @@ Leech's name and marker rules are ported, including its protection for Git check
 - Immediately before each removal by either method, the app checks that the path is still the same folder (device and inode) and not a symlink. Changed items are skipped and reported.
 - Collected parents absorb collected children, so nothing is counted or removed twice.
 - Each removal succeeds or fails on its own, with a clear result for each.
-- Review can also be opened for items suggested in the chat. It then holds exactly those items, under the same rules and checks, and the collector's own content is kept for afterwards.
+- Review can also be opened for one item suggested in the chat, to delete it permanently. It then holds exactly that item, and the collector's own content is kept for afterwards.
 
 ## Ask Claude or Codex
 
@@ -149,10 +152,10 @@ Tested on 2.1.356: a run with every tool disabled works and streams. By default 
 
 ### Suggested removals
 
-- Only when it recommends removing something, an answer ends with one fenced block tagged `disklyzer-remove`: a JSON array of up to 12 `{"path", "reason"}` entries, with paths relative to the item asked about and `"."` for the item itself.
-- The block is never shown, copied or sent back as history. Absolute paths, `..`, empty components, control characters and duplicates are rejected.
-- When the answer finishes, each path is matched byte for byte against the scan, never against the disk. Unmatched entries are counted, not guessed.
-- Rows show the scan's name, path, size and verdict, and the reason labelled as AI. Delete and Review All open the Review step of the Deletion section for exactly those items, leaving the collector as it was. An answer never acts by itself.
+- Only when it recommends removing something, an answer puts one line `[[remove: relative/path]]` directly after the text that recommends it, for at most 12 folders. Paths are relative to the item asked about, and `"."` is the item itself.
+- A marker is never shown, copied or sent back as history, even partly typed. Inside a code block it is ordinary text. Absolute paths, `..`, empty components and control characters are rejected.
+- Each path is matched byte for byte against the scan, never against the disk. Unmatched entries are counted, not guessed.
+- The row appears where the marker was, with the scan's name, path, size and verdict. Its button moves the item to the Trash in one click and becomes Undo (decided by the owner; see Deletion). Buttons work only once the answer has finished. An answer never acts by itself.
 
 Missing CLI, signed-out CLI, usage limit and timeout each get a plain message with the next step.
 

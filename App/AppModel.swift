@@ -9,7 +9,10 @@ import Observation
     enum ViewMode: String, CaseIterable { case sunburst = "Sunburst", bars = "Bars" }
 
     private(set) var screen = Screen.start
+    /// The scan's tree without what has since been removed.
     private(set) var snapshot: DiskSnapshot?
+    /// The tree as scanned, from which `snapshot` is derived so that removals can be undone.
+    private(set) var base: DiskSnapshot?
     private(set) var isComplete = false
     private(set) var scanError: String?
     private(set) var volume: VolumeInfo?
@@ -21,8 +24,7 @@ import Observation
     private(set) var askTarget: NodeID?
     /// The item being asked about, as it was, when it has since been removed.
     private(set) var departedTarget: NodeInfo?
-    /// What happened to the items removed during this scan.
-    private(set) var removals: [NodeID: RemovalOutcome] = [:]
+    var removal = RemovalLog()
     /// The folder the scan cannot get an answer from, usually because macOS is asking the user.
     private(set) var waitingOn: String?
     private var scanControl = ScanControl()
@@ -48,7 +50,7 @@ import Observation
         collector = CollectorModel(cleaner: cleaner)
         chat = ChatPane(defaults: defaults)
         ask.resolve = { [weak self] items, node in
-            self?.snapshot.map { SuggestionList.resolve(items, from: node, in: $0) }
+            self?.base.map { SuggestionList.resolve(items, from: node, in: $0) }
         }
         refreshVolumes()
     }
@@ -75,7 +77,7 @@ import Observation
     // MARK: Scanning
 
     /// Node ids belong to one scan, so the tree stays until a removal is over.
-    private var isRemoving: Bool { collector.stage == .removing }
+    private var isRemoving: Bool { removal.pending > 0 || collector.stage == .removing }
 
     func scan(_ url: URL) {
         guard !isRemoving else { return }
@@ -83,6 +85,7 @@ import Observation
         layoutTask?.cancel()
         rootURL = url
         snapshot = nil
+        base = nil
         isComplete = false
         scanError = nil
         navigation = Navigation()
@@ -91,7 +94,7 @@ import Observation
         selection = nil
         askTarget = nil
         departedTarget = nil
-        removals = [:]
+        removal = RemovalLog(settle: removal.settle)
         waitingOn = nil
         scanControl = ScanControl()
         scanNumber += 1
@@ -115,6 +118,7 @@ import Observation
     }
 
     private func receive(_ update: ScanUpdate) {
+        base = update.snapshot
         snapshot = update.snapshot
         isComplete = update.isComplete
         waitingOn = update.waitingOn
@@ -226,6 +230,7 @@ import Observation
 
     func collect(_ id: NodeID) {
         guard let snapshot else { return }
+        removal.announced = nil
         collector.add(id, from: snapshot, scanComplete: isComplete)
     }
 
@@ -250,23 +255,21 @@ import Observation
         }
     }
 
-    /// Removes what the user confirmed, then takes it out of the tree.
-    func confirmRemoval() async {
-        let method: RemovalMethod = collector.stage == .confirmTrash ? .trash : .permanent
+    /// Derives the shown tree again after something was removed or put back.
+    func rebuild() async {
+        guard let base, let before = snapshot else { return }
         let number = scanNumber
-        let gone = await collector.confirm()
+        let gone = Array(removal.records.keys)
+        let after = await Task.detached { base.removing(gone) }.value
         // A scan started meanwhile has its own tree.
         guard number == scanNumber else { return }
-        record(collector.results, method: method)
-        guard let before = snapshot, !gone.isEmpty else { return refreshVolumes() }
         let trail = before.ancestors(of: navigation.current)
         let asked = target
-        let after = await Task.detached { before.removing(gone) }.value
-        guard number == scanNumber else { return }
         snapshot = after
         collector.refresh(from: after)
         navigation = navigation.recovering(trail: trail) { after.info($0) != nil }
         keepConversation(about: asked, before: before, after: after)
+        if let selection, after.info(selection) == nil { self.selection = nil }
         refreshVolumes()
         volume = volume.flatMap { old in volumes.first { $0.url == old.url } }
         refreshLayout()
@@ -278,16 +281,8 @@ import Observation
         if after.info(asked) == nil {
             departedTarget = departedTarget ?? before.info(asked)
             askTarget = asked
-        }
-    }
-
-    private func record(_ results: [RemovalResult], method: RemovalMethod) {
-        for result in results {
-            removals[result.item.id] = if let error = result.error {
-                .failed(error)
-            } else {
-                method == .trash ? .trashed : .deleted
-            }
+        } else {
+            departedTarget = nil
         }
     }
 }

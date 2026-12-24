@@ -33,12 +33,13 @@ public struct PromptBuilder: Sendable {
     anything, so never claim that you have deleted or changed something. If you read files, write \
     nothing until you have finished reading.
 
-    Only when you recommend removing something, end your answer with one Markdown code block, fenced \
-    with three backticks and tagged \(Suggestions.tag), holding a JSON array of up to \
-    \(Suggestions.limit) objects like {"path": "web/node_modules", "reason": "under 12 words"}. Each \
-    path is relative to the folder asked about, with no leading or trailing slash, and "." means that \
-    folder itself. Use only paths given in folder_data or that you saw while looking inside. Never list \
-    anything you would keep. Do not mention the block in your text. The user decides what to remove.
+    Only when you recommend removing something: directly after the bullet or paragraph that recommends \
+    it, put one line per folder, on its own line with nothing else, exactly like this:
+    \(Suggestions.opening) web/node_modules]]
+    Each path is relative to the folder asked about, with no leading or trailing slash, and "." means \
+    that folder itself. Use only paths given in folder_data or that you saw while looking inside. Name \
+    at most \(Suggestions.limit) folders, never one you would keep, and do not mention these lines in \
+    your text. The user decides what to remove.
     """
 
     private struct Facts: Encodable {

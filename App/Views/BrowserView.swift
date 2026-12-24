@@ -11,6 +11,9 @@ struct BrowserView: View {
             columns
         }
         .ignoresSafeArea(edges: .top)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.checkTrash()
+        }
     }
 
     private var columns: some View {
@@ -19,6 +22,7 @@ struct BrowserView: View {
                 VStack(spacing: 0) {
                     notices
                     map
+                    TrashBar(model: model)
                     CollectorBar(model: model)
                 }
                 .frame(minWidth: ChatPane.mapMinimumWidth, maxWidth: .infinity)

@@ -27,7 +27,7 @@ private func remove(_ fx: Fixture, _ items: [CollectedItem], _ method: RemovalMe
         try #require(item.path.utf8.starts(with: (fx.root + "/").utf8))
         try #require(!item.path.utf8.split(separator: UInt8(ascii: "/")).contains { $0.elementsEqual("..".utf8) })
     }
-    let cleaner = Cleaner(trash: { log.record($0) })
+    let cleaner = Cleaner(trash: { log.record($0); return nil })
     return await cleaner.remove(items, method: method)
 }
 
@@ -140,7 +140,7 @@ private func names(_ path: String) throws -> [String] {
         }
         let log = TrashLog()
         // None of these may reach the trash closure, and only the trash method is used.
-        let results = await Cleaner(trash: { log.record($0) }).remove(items, method: .trash)
+        let results = await Cleaner(trash: { log.record($0); return nil }).remove(items, method: .trash)
         #expect(results.allSatisfy { $0.error != nil })
         #expect(log.paths.isEmpty)
     }
@@ -230,7 +230,7 @@ private func names(_ path: String) throws -> [String] {
         #expect(rename(fx.path("top/\u{301}mid"), fx.path("top/real")) == 0)
         #expect(symlink(fx.path("top/real"), fx.path("top/\u{301}mid")) == 0)
         let log = TrashLog()
-        let cleaner = Cleaner(trash: { log.record($0) })
+        let cleaner = Cleaner(trash: { log.record($0); return nil })
         #expect(items.allSatisfy { $0.path.utf8.starts(with: (fx.root + "/").utf8) })
         let results = await cleaner.remove(items, method: .trash)
         #expect(results.first?.error != nil)

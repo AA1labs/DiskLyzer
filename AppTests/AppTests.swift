@@ -45,7 +45,7 @@ private func defaults() -> UserDefaults {
 }
 
 @MainActor private func scanned(_ fixture: Fixture, ask: @escaping AskFunction = answering(""),
-                                cleaner: Cleaner = Cleaner(trash: { _ in })) async -> AppModel {
+                                cleaner: Cleaner = Cleaner(trash: { _ in nil })) async -> AppModel {
     let model = AppModel(ask: ask, cleaner: cleaner, defaults: defaults())
     model.scan(fixture.root)
     await model.scanTask?.value
@@ -170,9 +170,7 @@ private func defaults() -> UserDefaults {
         model.collect(modules)
         #expect(model.collector.collection.items.count == 1)
         model.collector.openReview()
-        model.collector.request(.trash)
-        #expect(model.collector.stage == .confirmTrash)
-        await model.confirmRemoval()
+        await model.moveReviewedToTrash()
         #expect(model.collector.stage == .results)
         #expect(model.collector.collection.items.isEmpty)
         #expect(model.snapshot!.info(modules) == nil && model.snapshot!.info(0)!.bytes < before)
@@ -182,19 +180,19 @@ private func defaults() -> UserDefaults {
     @Test func permanentDeleteNeedsItsOwnStageAndCountsCautions() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let model = await scanned(fixture, cleaner: Cleaner(trash: { _ in Issue.record("Trash used") }))
+        let model = await scanned(fixture, cleaner: Cleaner(trash: { _ in Issue.record("Trash used"); return nil }))
         let media = node("media", in: model)
         model.collect(media)
         model.collector.openReview()
         #expect(model.collector.unrecognisedCount == 1 && model.collector.checkFirstCount == 0)
-        model.collector.request(.permanent)
+        model.collector.requestPermanent()
         #expect(model.collector.stage == .confirmPermanent)
         model.collector.back()
         #expect(model.collector.stage == .review)
         #expect(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("media").path))
         await model.confirmRemoval()
         #expect(model.collector.stage == .review)
-        model.collector.request(.permanent)
+        model.collector.requestPermanent()
         await model.confirmRemoval()
         #expect(model.collector.results.first?.error == nil)
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("media").path))
@@ -205,22 +203,24 @@ private func defaults() -> UserDefaults {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let model = await scanned(fixture, cleaner: Cleaner())
-        model.collect(node("media", in: model))
-        model.collector.openReview()
-        model.collector.request(.trash)
-        await model.confirmRemoval()
-        #expect(model.collector.results.first?.error == nil)
-        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("media").path))
+        model.removal.settle = .zero
+        let media = node("media", in: model)
+        let movie = fixture.root.appendingPathComponent("media/movie.bin")
+        await model.moveToTrash([media])
+        #expect(model.removal.errors[media] == nil && !FileManager.default.fileExists(atPath: movie.path))
+        #expect(model.removal.records[media]?.trashed != nil)
+        await model.undo([media])
+        #expect(model.removal.errors[media] == nil, "\(model.removal.records[media]?.trashed?.path ?? "")")
+        #expect(FileManager.default.fileExists(atPath: movie.path))
     }
 
     @Test func theTreeCannotBeReplacedDuringARemoval() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let model = await scanned(fixture, cleaner: Cleaner(trash: { _ in Thread.sleep(forTimeInterval: 0.4) }))
+        let model = await scanned(fixture, cleaner: Cleaner(trash: { _ in Thread.sleep(forTimeInterval: 0.4); return nil }))
         model.collect(node("media", in: model))
         model.collector.openReview()
-        model.collector.request(.trash)
-        let removal = Task { await model.confirmRemoval() }
+        let removal = Task { await model.moveReviewedToTrash() }
         try await Task.sleep(for: .milliseconds(100))
         #expect(model.collector.stage == .removing)
         model.rescan()

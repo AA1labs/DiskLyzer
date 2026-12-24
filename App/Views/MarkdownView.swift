@@ -1,17 +1,25 @@
+import DiskInsight
 import SwiftUI
 
 /// Formatted Markdown. It is Equatable so that a finished answer is not parsed again.
 struct MarkdownView: View, Equatable {
-    let source: String
+    let segments: [AnswerSegment]
+    /// Rows read the model themselves, so their changes do not parse the answer again.
+    let rows: RowContext
+
+    nonisolated static func == (left: Self, right: Self) -> Bool {
+        left.segments == right.segments && left.rows.turn == right.rows.turn
+    }
 
     var body: some View {
-        MarkdownBlockStack(blocks: MarkdownBlock.parse(source))
+        MarkdownBlockStack(blocks: MarkdownBlock.parse(segments), rows: rows)
             .textSelection(.enabled)
     }
 }
 
 private struct MarkdownBlockStack: View {
     let blocks: [MarkdownBlock]
+    let rows: RowContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -33,12 +41,13 @@ private struct MarkdownBlockStack: View {
         case .continuation(let depth, let text): item("", depth: depth, text: text)
         case .code(_, let text): MarkdownCode(text: text)
         case .quote(let inner):
-            MarkdownBlockStack(blocks: inner)
+            MarkdownBlockStack(blocks: inner, rows: rows)
                 .foregroundStyle(.secondary)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 3) }
         case .table(let table): MarkdownTableView(table: table)
         case .thematicBreak: Divider()
+        case .row(let index, let depth): AnswerRow(context: rows, index: index, depth: depth)
         }
     }
 

@@ -4,7 +4,7 @@ import Observation
 
 /// The chosen items and the steps to remove them. Only the user's clicks move it forward.
 @Observable @MainActor final class CollectorModel {
-    enum Stage: Equatable { case idle, review, confirmTrash, confirmPermanent, removing, results }
+    enum Stage: Equatable { case idle, review, confirmPermanent, removing, results }
 
     private(set) var collection = DiskEngine.Collection()
     /// Suggested items under review. The collector's own content waits beside them.
@@ -12,7 +12,7 @@ import Observation
     private(set) var refusal: String?
     private(set) var stage = Stage.idle
     private(set) var results: [RemovalResult] = []
-    private let cleaner: Cleaner
+    let cleaner: Cleaner
 
     var isReviewing: Bool {
         get { stage != .idle }
@@ -75,31 +75,32 @@ import Observation
         }
     }
 
-    /// Asks for confirmation. Nothing is removed here.
-    func request(_ method: RemovalMethod) {
+    /// Asks to delete for good. Nothing is removed here.
+    func requestPermanent() {
         guard stage == .review else { return }
-        stage = method == .trash ? .confirmTrash : .confirmPermanent
+        stage = .confirmPermanent
     }
 
     func back() {
-        if stage == .confirmTrash || stage == .confirmPermanent { stage = .review }
+        if stage == .confirmPermanent { stage = .review }
     }
 
-    /// Removes what was confirmed and returns the ids that are gone. The method is not kept.
-    func confirm() async -> [NodeID] {
-        let method: RemovalMethod
-        switch stage {
-        case .confirmTrash: method = .trash
-        case .confirmPermanent: method = .permanent
-        default: return []
-        }
+    /// Removes what is under review: to the Trash from the list itself, or for good once confirmed.
+    func confirm(_ method: RemovalMethod) async -> [RemovalResult] {
+        guard stage == (method == .trash ? .review : .confirmPermanent) else { return [] }
         stage = .removing
-        results = await cleaner.remove(reviewed.items, method: method)
+        results = await clean(reviewed.items, method: method)
         let gone = results.filter { $0.error == nil }.map(\.item.id)
-        collection = gone.reduce(collection) { $0.removing($1) }
         suggested = suggested.map { gone.reduce($0) { $0.removing($1) } }
         stage = .results
-        return gone
+        return results
+    }
+
+    /// The one place that removes anything.
+    func clean(_ items: [CollectedItem], method: RemovalMethod) async -> [RemovalResult] {
+        let results = await cleaner.remove(items, method: method)
+        collection = results.filter { $0.error == nil }.reduce(collection) { $0.removing($1.item.id) }
+        return results
     }
 
     func close() {

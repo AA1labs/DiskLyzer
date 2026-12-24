@@ -28,7 +28,7 @@ private func freshDefaults() -> UserDefaults {
 }
 
 @MainActor private func scanned(_ fixture: Fixture, sent: Sent = Sent(), ask: AskFunction? = nil,
-                                cleaner: Cleaner = Cleaner(trash: { _ in })) async -> AppModel {
+                                cleaner: Cleaner = Cleaner(trash: { _ in nil })) async -> AppModel {
     let model = AppModel(ask: ask ?? sent.ask(), cleaner: cleaner, defaults: freshDefaults())
     model.scan(fixture.root)
     await model.scanTask?.value
@@ -153,12 +153,11 @@ private func freshDefaults() -> UserDefaults {
     @Test func quittingWaitsForARemoval() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let model = await scanned(fixture, cleaner: Cleaner(trash: { _ in Thread.sleep(forTimeInterval: 0.4) }))
+        let model = await scanned(fixture, cleaner: Cleaner(trash: { _ in Thread.sleep(forTimeInterval: 0.4); return nil }))
         #expect(!model.hasUnfinishedWork)
         model.collect(node("media", in: model))
         model.collector.openReview()
-        model.collector.request(.trash)
-        let removal = Task { await model.confirmRemoval() }
+        let removal = Task { await model.moveReviewedToTrash() }
         try await Task.sleep(for: .milliseconds(100))
         #expect(model.hasUnfinishedWork)
         await model.finishBeforeQuitting()
@@ -200,8 +199,7 @@ extension ReviewFixTests {
         model.collect(media)
         model.collect(project)
         model.collector.openReview()
-        model.collector.request(.trash)
-        await model.confirmRemoval()
+        await model.moveReviewedToTrash()
         #expect(model.snapshot?.info(media) == nil && model.snapshot?.info(project) == nil)
         #expect(model.map.children.map(\.name) == ["repo"])
     }

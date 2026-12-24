@@ -8,6 +8,27 @@ public struct RemovalResult: Sendable {
     public let error: String?
     /// A permanent delete stopped partway.
     public let isPartial: Bool
+    /// Where the Trash put it, if it went there and the system said where.
+    public var trashed: URL?
+}
+
+/// Why an item could not be taken back out of the Trash. Nothing has moved.
+public enum RestoreError: Error, LocalizedError, Equatable {
+    case emptied, replaced, nameTaken, parentMissing, parentIsLink, noPermission
+    case failed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .emptied: "It is no longer in the Trash, which may have been emptied."
+        case .replaced: "What is in the Trash now is not the item that was moved there."
+        case .nameTaken: "Something else now has its name, so it stays in the Trash."
+        case .parentMissing: "The folder it was in is missing."
+        case .parentIsLink: "A folder above it is now a link."
+        case .noPermission:
+            "No permission to move it back. Allow DiskLyzer in Full Disk Access, or use Put Back in Finder."
+        case .failed(let message): "Cannot move it back: \(message)"
+        }
+    }
 }
 
 struct RemovalFailure: Error {
@@ -16,14 +37,17 @@ struct RemovalFailure: Error {
 }
 
 public struct Cleaner: Sendable {
-    private let trash: @Sendable (URL) throws -> Void
+    private let trash: @Sendable (URL) throws -> URL?
 
-    public init(trash: @escaping @Sendable (URL) throws -> Void = Cleaner.systemTrash) {
+    /// `trash` returns where the item now is.
+    public init(trash: @escaping @Sendable (URL) throws -> URL? = Cleaner.systemTrash) {
         self.trash = trash
     }
 
-    public static func systemTrash(_ url: URL) throws {
-        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    public static func systemTrash(_ url: URL) throws -> URL? {
+        var moved: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &moved)
+        return moved as URL?
     }
 
     /// Removes the items one by one. Each is checked again immediately before it goes.
@@ -34,17 +58,59 @@ public struct Cleaner: Sendable {
     private func remove(_ item: CollectedItem, method: RemovalMethod) -> RemovalResult {
         do {
             try verify(item.path, is: item.identity)
+            var result = RemovalResult(item: item, error: nil, isPartial: false)
             switch method {
             case .trash:
                 try ContentsCheck.safety(of: item.path, identity: item.identity)
-                try trash(URL(fileURLWithPath: item.path))
+                result.trashed = try trash(URL(fileURLWithPath: item.path))
             case .permanent: try delete(item)
             }
-            return RemovalResult(item: item, error: nil, isPartial: false)
+            return result
         } catch let failure as RemovalFailure {
             return RemovalResult(item: item, error: failure.message, isPartial: failure.isPartial)
         } catch {
             return RemovalResult(item: item, error: error.localizedDescription, isPartial: false)
+        }
+    }
+
+    /// Moves a trashed item back to where it was, never over anything else.
+    public func restore(_ item: CollectedItem, from trashed: URL) async throws {
+        try await Task.detached { try putBack(item, from: trashed.path) }.value
+    }
+
+    private func putBack(_ item: CollectedItem, from trashed: String) throws {
+        var info = stat()
+        guard lstat(trashed, &info) == 0 else { throw restoreError(errno, missing: .emptied) }
+        guard info.st_mode & S_IFMT != S_IFLNK,
+              FileIdentity(device: info.st_dev, inode: info.st_ino) == item.identity
+        else { throw RestoreError.replaced }
+        try checkParents(of: item.path)
+        guard lstat(item.path, &info) != 0 else { throw RestoreError.nameTaken }
+        guard errno == ENOENT else { throw restoreError(errno, missing: .parentMissing) }
+        // Exclusive, so a name taken since the check above is still never overwritten.
+        guard renamex_np(trashed, item.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw restoreError(errno, missing: .emptied)
+        }
+    }
+
+    /// Every folder above the original place must still be a real folder.
+    private func checkParents(of path: String) throws {
+        var parent = ""
+        for part in path.utf8.split(separator: UInt8(ascii: "/")).dropLast() {
+            parent += "/" + String(decoding: part, as: UTF8.self)
+            var info = stat()
+            guard lstat(parent, &info) == 0 else { throw restoreError(errno, missing: .parentMissing) }
+            if info.st_mode & S_IFMT == S_IFLNK { throw RestoreError.parentIsLink }
+            if info.st_mode & S_IFMT != S_IFDIR { throw RestoreError.parentMissing }
+        }
+    }
+
+    private func restoreError(_ code: Int32, missing: RestoreError) -> RestoreError {
+        switch code {
+        case ENOENT: missing
+        case EPERM, EACCES: .noPermission
+        case EEXIST, ENOTEMPTY: .nameTaken
+        default: .failed(String(cString: strerror(code)))
         }
     }
 

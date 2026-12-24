@@ -1,4 +1,5 @@
 import DiskEngine
+import DiskInsight
 import Foundation
 import Testing
 @testable import DiskLyzer
@@ -14,9 +15,12 @@ private func plain(_ blocks: [MarkdownBlock]) -> String {
         case .quote(let inner): plain(inner)
         case .table(let table): ([table.header] + table.rows).flatMap { $0 }.map(plain).joined(separator: " ")
         case .thematicBreak: ""
+        case .row: ""
         }
     }.joined(separator: "\n")
 }
+
+private func placed(_ answer: String) -> [MarkdownBlock] { MarkdownBlock.parse(Suggestions.parse(answer)) }
 
 private func intents(_ text: AttributedString, of word: String) -> InlinePresentationIntent {
     guard let range = text.range(of: word) else { return [] }
@@ -115,6 +119,34 @@ private func intents(_ text: AttributedString, of word: String) -> InlinePresent
         let visible = plain(blocks)
         #expect(visible.contains("go") && visible.contains("alt") && visible.contains("<div>x</div>"))
         #expect(!visible.contains("a.com") && !visible.contains("\u{FFFC}"))
+    }
+
+    @Test func rowsSitBetweenBulletsAndNumberingCarriesOn() {
+        let expected: [MarkdownBlock] = [
+            .numberedItem(depth: 0, ordinal: 1, text: "one"), .row(0, depth: 0),
+            .numberedItem(depth: 0, ordinal: 2, text: "two"), .row(1, depth: 0),
+            .numberedItem(depth: 0, ordinal: 3, text: "three")
+        ]
+        #expect(placed("1. one\n[[remove: a]]\n2. two\n   [[remove: b]]\n3. three") == expected)
+        #expect(placed("1. one\n\n[[remove: a]]\n\n2. two\n\n- [[remove: b]]\n\n3. three") == expected)
+    }
+
+    @Test func textAroundARowNeverBecomesCode() {
+        #expect(placed("- one\n  - two\n    [[remove: a]]\n\n    more nested\n- three") == [
+            .bulletItem(depth: 0, text: "one"), .bulletItem(depth: 1, text: "two"), .row(0, depth: 1),
+            .continuation(depth: 1, text: "more nested"), .bulletItem(depth: 0, text: "three")
+        ])
+        #expect(placed("Para.\n[[remove: a]]\nAfter.") == [
+            .paragraph("Para."), .row(0, depth: nil), .paragraph("After.")
+        ])
+    }
+
+    @Test func rowsStayOutOfTablesAndCode() throws {
+        let blocks = placed("| a |\n|---|\n| 1 |\n[[remove: a]]\n\n```\n[[remove: b]]\n```")
+        guard case .table(let table) = try #require(blocks.first) else { Issue.record("not a table"); return }
+        #expect(table.rows.count == 1)
+        #expect(blocks.dropFirst() == [.row(0, depth: nil), .code(language: nil, text: "[[remove: b]]")])
+        #expect(placed("[[remove: a]]\n| a |\n|---|\n| 1 |").count == 2)
     }
 
     @Test func theVerdictLineStaysHidden() {

@@ -18,13 +18,20 @@ struct Turn: Identifiable, Sendable {
 
     var opinion: AIOpinion? { AIOpinion.parse(answer) }
 
-    /// The answer without the verdict line, which is already shown as the AI opinion.
-    var shownAnswer: String {
-        let visible = Suggestions.parse(answer).visibleText
-        guard opinion != nil else { return visible }
-        let lines = visible.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// The answer in order, without the verdict line, which is already shown as the AI opinion.
+    var shownSegments: [AnswerSegment] {
+        var segments = Suggestions.parse(answer)
+        guard opinion != nil, case .text(let text) = segments.first else { return segments }
+        let lines = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-        return lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let rest = lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .newlines) : ""
+        segments[0] = .text(rest)
+        return segments
+    }
+
+    /// The text to show, copy and send back, which holds no markers.
+    var shownAnswer: String {
+        Suggestions.visibleText(shownSegments).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -93,7 +100,7 @@ struct Draft: Identifiable, Sendable {
         let history = (turns[node] ?? [])
             // One provider never sees what another one answered or read.
             .filter { $0.provider == provider && !$0.isRunning && !$0.answer.isEmpty }
-            .map { Exchange(question: $0.question, answer: Suggestions.parse($0.answer).visibleText) }
+            .map { Exchange(question: $0.question, answer: Suggestions.visibleText(Suggestions.parse($0.answer))) }
         let prompt = PromptBuilder().prompt(facts: facts, history: history, question: question)
         return Draft(node: node, provider: provider, question: question, prompt: prompt,
                      lookInside: provider == .claude ? lookInside : nil, scan: scan)
@@ -151,11 +158,14 @@ struct Draft: Identifiable, Sendable {
                 var finished = false
                 for try await event in stream {
                     switch event {
-                    case .text(let piece): self?.update(id, node) { $0.answer += piece }
+                    case .text(let piece):
+                        self?.update(id, node) { $0.answer += piece }
+                        self?.matchSuggestions(id, node)
                     case .finished: finished = true
                     }
                 }
-                if finished { self?.matchSuggestions(id, node) }
+                // Matched again, as the scan may have found more since a line arrived.
+                self?.matchSuggestions(id, node, again: true)
                 self?.update(id, node) {
                     $0.error = finished ? nil : "Cancelled."
                     $0.isRunning = false
@@ -170,10 +180,13 @@ struct Draft: Identifiable, Sendable {
         }
     }
 
-    private func matchSuggestions(_ id: UUID, _ node: NodeID) {
-        guard let answer = turns[node]?.first(where: { $0.id == id })?.answer else { return }
-        let items = Suggestions.parse(answer).items
-        guard !items.isEmpty, let list = resolve?(items, node) else { return }
+    func turn(_ id: UUID, about node: NodeID) -> Turn? { turns[node]?.first { $0.id == id } }
+
+    private func matchSuggestions(_ id: UUID, _ node: NodeID, again: Bool = false) {
+        guard let turn = turn(id, about: node) else { return }
+        let items = Suggestions.items(Suggestions.parse(turn.answer))
+        guard !items.isEmpty, again || items != turn.suggestions?.asked,
+              let list = resolve?(items, node) else { return }
         update(id, node) { $0.suggestions = list }
     }
 
@@ -187,21 +200,28 @@ struct Draft: Identifiable, Sendable {
     #if DEBUG
     /// A fixed answer for checking the layout without starting a CLI.
     func showSample(for node: NodeID, brief: Bool = false) {
-        let answer = (brief ? "Verdict: Safe\n\nSample answer. No CLI was run." : Self.sample) + "\n\n" + Self.proposals
+        let answer = brief ? Self.proposals : Self.sample + "\n\n" + Self.proposals
         var turn = Turn(provider: .claude, question: QuickQuestion.safeToDelete.text, answer: answer, isRunning: false)
-        turn.suggestions = resolve?(Suggestions.parse(answer).items, node)
+        turn.suggestions = resolve?(Suggestions.items(Suggestions.parse(answer)), node)
         turns[node] = [turn]
     }
 
     /// Names folders of the fixture used for screenshots.
     private static let proposals = """
-        ```disklyzer-remove
-        [{"path": "project/node_modules", "reason": "npm install brings these back"},
-         {"path": "project/.venv", "reason": "a new venv can replace it"},
-         {"path": "media", "reason": "large files you may not need"},
-         {"path": "repo", "reason": "an old checkout"},
-         {"path": "old/cache", "reason": "not in this fixture"}]
-        ```
+        Verdict: Safe
+
+        Sample answer. No CLI was run.
+
+        1. The installed packages come back with `npm install`.
+           [[remove: project/node_modules]]
+        2. The Python environment can be made again, but check for packages you added by hand.
+           [[remove: project/.venv]]
+        3. Videos you may not need:
+           - large files
+             [[remove: media]]
+        4. An old checkout:
+        [[remove: repo]]
+        [[remove: old/cache]]
         """
 
     private static let sample = """

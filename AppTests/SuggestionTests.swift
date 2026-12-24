@@ -4,23 +4,28 @@ import Foundation
 import Testing
 @testable import DiskLyzer
 
-private func answer(_ paths: [String]) -> String {
-    let entries = paths.map { "{\"path\":\"\($0)\",\"reason\":\"rebuilt\"}" }.joined(separator: ",")
-    return "Verdict: Safe\n\nRemove these.\n\n```disklyzer-remove\n[\(entries)]\n```"
-}
-
 private let suggested = ["project/node_modules", "media", "repo", "project", "nowhere/x", "Media"]
 
 private final class Prompts: @unchecked Sendable {
     var sent: [String] = []
 }
 
-/// A scanned fixture whose root has just been asked about, with an answer listing `paths`.
+/// A trash folder inside the fixture, so that nothing reaches the real one.
+private func fakeTrash(_ fixture: Fixture) -> Cleaner {
+    let bin = fixture.root.appendingPathComponent("fake-trash")
+    return Cleaner(trash: { url in
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let kept = bin.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+        try FileManager.default.moveItem(at: url, to: kept)
+        return kept
+    })
+}
+
+/// A scanned fixture whose root has just been asked about, with an answer proposing `paths`.
 @MainActor private func asked(
-    _ fixture: Fixture, _ paths: [String] = suggested, prompts: Prompts = Prompts(),
-    cleaner: Cleaner = Cleaner(trash: { _ in })
+    _ fixture: Fixture, _ paths: [String] = suggested, prompts: Prompts = Prompts(), cleaner: Cleaner? = nil
 ) async -> AppModel {
-    let text = answer(paths)
+    let text = "Verdict: Safe\n\nRemove these.\n" + paths.map { "[[remove: \($0)]]" }.joined(separator: "\n")
     let run: AskFunction = { _, prompt, _ in
         prompts.sent.append(prompt)
         return AsyncThrowingStream { continuation in
@@ -30,7 +35,8 @@ private final class Prompts: @unchecked Sendable {
         }
     }
     let store = UserDefaults(suiteName: "disklyzer-suggest-tests-\(UUID().uuidString)")!
-    let model = AppModel(ask: run, cleaner: cleaner, defaults: store)
+    let model = AppModel(ask: run, cleaner: cleaner ?? fakeTrash(fixture), defaults: store)
+    model.removal.settle = .zero
     model.scan(fixture.root)
     await model.scanTask?.value
     await model.layoutTask?.value
@@ -40,11 +46,20 @@ private final class Prompts: @unchecked Sendable {
 }
 
 @MainActor private func list(_ model: AppModel) throws -> SuggestionList {
-    try #require(model.ask.turns[model.target]?.last?.suggestions)
+    try #require(model.ask.turns[0]?.last?.suggestions)
 }
 
 @MainActor private func item(_ path: String, _ model: AppModel) throws -> SuggestedItem {
     try #require(try list(model).items.first { $0.path == path })
+}
+
+private func exists(_ fixture: Fixture, _ path: String) -> Bool {
+    FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(path).path)
+}
+
+@MainActor private func sizes(_ model: AppModel) -> [UInt64] {
+    let tree = model.snapshot!
+    return [tree.info(0)!.bytes] + tree.children(of: 0).map(\.bytes) + [UInt64(tree.info(0)!.fileCount)]
 }
 
 @Suite @MainActor struct AppSuggestionTests {
@@ -54,115 +69,199 @@ private final class Prompts: @unchecked Sendable {
         let model = await asked(fixture)
         let found = try list(model)
         #expect(found.items.map(\.path) == ["project/node_modules", "media", "repo", "project"])
-        #expect(found.missing == 2)
-        #expect(try item("project/node_modules", model).name == "node_modules")
+        #expect(found.rows.count == 6 && found.missing == 2)
         #expect(try item("project/node_modules", model).verdict == .safe)
         #expect(try item("media", model).verdict == nil)
         #expect(model.ask.turns[0]?.last?.shownAnswer == "Remove these.")
     }
 
-    @Test func protectedItemsAreRefused() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        let model = await asked(fixture, ["repo", "."])
-        #expect(model.state(of: try item("repo", model)) == .refused(CollectRefusal.protected.errorDescription!))
-        #expect(model.state(of: try item(".", model)) == .refused(CollectRefusal.scanRoot.errorDescription!))
-        model.reviewSuggestions(try list(model).items.map(\.id))
-        #expect(model.collector.stage == .idle)
-    }
-
-    @Test func deleteOnlyOpensReview() async throws {
+    @Test func oneClickTrashesOnlyThatItem() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let model = await asked(fixture)
-        #expect(model.collector.stage == .idle && model.collector.collection.items.isEmpty)
         let media = try item("media", model)
-        model.reviewSuggestions([media.id])
-        #expect(model.collector.stage == .review)
-        #expect(model.collector.reviewed.items.map(\.id) == [media.id])
-        #expect(model.collector.collection.items.isEmpty)
-        #expect(model.state(of: media) == .available)
-        #expect(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("media/movie.bin").path))
+        let turn = try #require(model.ask.turns[0]?.last?.id)
+        await model.moveToTrash([media.id], turn: turn)
+        #expect(!exists(fixture, "media"))
+        #expect(exists(fixture, "project/node_modules/lib/big.bin") && exists(fixture, "repo/data.bin"))
+        #expect(model.collector.stage == .idle && model.snapshot?.info(media.id) == nil)
+        #expect(model.rowState(media) == .inTrash(canUndo: true))
+        #expect(model.removal.reminder == .turn(turn) && model.removal.announced == nil)
     }
 
-    @Test func theCollectorSurvivesCancelAndCompletion() async throws {
+    @Test func protectedAndChangedItemsAreRefused() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let model = await asked(fixture, ["repo", ".", "media"])
+        let (repo, root, media) = (try item("repo", model), try item(".", model), try item("media", model))
+        #expect(model.rowState(repo) == .refused(CollectRefusal.protected.errorDescription!))
+        #expect(model.rowState(root) == .refused(CollectRefusal.scanRoot.errorDescription!))
+        await model.moveToTrash([repo.id, root.id])
+        #expect(exists(fixture, "repo/data.bin") && model.removal.records.isEmpty)
+        try FileManager.default.moveItem(at: fixture.root.appendingPathComponent("media"),
+                                         to: fixture.root.appendingPathComponent("old-media"))
+        try fixture.write("media/new.bin", bytes: 10)
+        await model.moveToTrash([media.id])
+        #expect(model.removal.errors[media.id]?.contains("changed since the scan") == true)
+        #expect(model.rowState(media) == .available && exists(fixture, "media/new.bin"))
+    }
+
+    @Test func undoRestoresTheFileAndAllSizesInAnyOrder() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let model = await asked(fixture)
         let (media, modules) = (try item("media", model), try item("project/node_modules", model))
-        model.collect(media.id)
-        model.reviewSuggestions([modules.id])
-        model.collector.drop(modules.id)
-        #expect(model.collector.stage == .idle)
-        #expect(model.collector.collection.items.map(\.id) == [media.id])
-        model.reviewSuggestions([modules.id])
-        model.collector.close()
-        #expect(model.collector.reviewed.items.map(\.id) == [media.id])
-        model.reviewSuggestions([modules.id])
-        model.collector.request(.trash)
-        await model.confirmRemoval()
-        model.collector.close()
-        #expect(model.collector.collection.items.map(\.id) == [media.id])
-        #expect(model.state(of: modules) == .trashed)
-        #expect(model.state(of: media) == .available)
+        let before = sizes(model)
+        await model.moveToTrash([media.id])
+        await model.moveToTrash([modules.id])
+        #expect(sizes(model) != before)
+        await model.undo([media.id])
+        #expect(exists(fixture, "media/movie.bin") && !exists(fixture, "project/node_modules"))
+        #expect(model.rowState(media) == .available)
+        await model.undo([modules.id])
+        #expect(exists(fixture, "project/node_modules/lib/big.bin"))
+        #expect(sizes(model) == before && model.removal.records.isEmpty)
     }
 
-    @Test func nestedSuggestionsCountOnceAndGoTogether() async throws {
+    @Test func nestedItemsWaitForTheirFolder() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let model = await asked(fixture)
+        let (project, modules) = (try item("project", model), try item("project/node_modules", model))
+        let before = sizes(model)
+        await model.moveToTrash([modules.id])
+        await model.moveToTrash([project.id])
+        #expect(model.rowState(modules) == .inTrash(canUndo: false))
+        await model.undo([modules.id])
+        #expect(!exists(fixture, "project"))
+        await model.undoLast()
+        #expect(exists(fixture, "project/package.json") && !exists(fixture, "project/node_modules"))
+        #expect(model.rowState(modules) == .inTrash(canUndo: true))
+        await model.undoLast()
+        #expect(exists(fixture, "project/node_modules/lib/big.bin") && sizes(model) == before)
+    }
+
+    @Test func moveAllCountsNestedOnceAndUndoAllBringsItBack() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let model = await asked(fixture)
         let items = try list(model).items
         let project = try item("project", model)
         #expect(model.removableBytes(items) == project.bytes + (try item("media", model)).bytes)
-        model.collect((try item("project/node_modules", model)).id)
-        model.reviewSuggestions(items.map(\.id))
-        #expect(model.collector.reviewed.items.count == 2)
-        model.collector.request(.permanent)
-        await model.confirmRemoval()
-        #expect(model.state(of: project) == .deleted)
-        #expect(model.state(of: try item("project/node_modules", model)) == .deleted)
-        #expect(model.collector.collection.items.isEmpty)
+        let before = sizes(model)
+        await model.moveToTrash(model.removable(items).map(\.id))
+        #expect(!exists(fixture, "project") && !exists(fixture, "media") && exists(fixture, "repo"))
+        #expect(model.rowState(try item("project/node_modules", model)) == .inTrash(canUndo: false))
+        await model.undo(items.map(\.id))
+        #expect(exists(fixture, "project/node_modules/lib/big.bin") && exists(fixture, "media/movie.bin"))
+        #expect(sizes(model) == before)
     }
 
-    @Test func aFailureShowsItsErrorAndOtherRemovalsReadRemoved() async throws {
+    @Test(arguments: ["taken", "emptied", "replaced"])
+    func aFailedUndoOverwritesNothing(how: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        struct Refused: LocalizedError { var errorDescription: String? { "Trash said no." } }
-        let model = await asked(fixture, cleaner: Cleaner(trash: { _ in throw Refused() }))
+        let model = await asked(fixture)
         let media = try item("media", model)
-        model.reviewSuggestions([media.id])
-        model.collector.request(.trash)
+        await model.moveToTrash([media.id])
+        let trashed = try #require(model.removal.records[media.id]?.trashed)
+        if how == "taken" {
+            try fixture.write("media/new.bin", bytes: 10)
+        } else {
+            try FileManager.default.moveItem(at: trashed, to: fixture.root.appendingPathComponent("aside"))
+            if how == "replaced" { try FileManager.default.createDirectory(at: trashed, withIntermediateDirectories: false) }
+        }
+        await model.undo([media.id])
+        #expect(model.removal.errors[media.id]?.isEmpty == false)
+        #expect(model.rowState(media) == .inTrash(canUndo: how == "taken"))
+        #expect(exists(fixture, "media/new.bin") == (how == "taken") && !exists(fixture, "media/movie.bin"))
+    }
+
+    @Test func anEmptiedTrashIsNoticedAndPermanentDeleteHasNoUndo() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let model = await asked(fixture)
+        let (media, modules) = (try item("media", model), try item("project/node_modules", model))
+        await model.moveToTrash([media.id])
+        try FileManager.default.removeItem(at: try #require(model.removal.records[media.id]?.trashed))
+        model.checkTrash()
+        #expect(model.rowState(media) == .inTrash(canUndo: false))
+        model.reviewSuggestions([modules.id])
+        model.collector.requestPermanent()
         await model.confirmRemoval()
-        #expect(model.state(of: media) == .failed("Trash said no."))
-        let gone = SuggestedItem(id: 9999, trail: [0, 9999], name: "x", path: "x", reason: "", bytes: 1, verdict: nil)
-        #expect(model.state(of: gone) == .removed)
+        #expect(model.rowState(modules) == .deleted && !model.canUndo(modules.id))
+    }
+
+    @Test func aSecondQuickClickDoesNothing() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let model = await asked(fixture)
+        let media = try item("media", model)
+        model.removal.settle = .milliseconds(600)
+        async let first: Void = model.moveToTrash([media.id])
+        async let second: Void = model.moveToTrash([media.id])
+        _ = await (first, second)
+        #expect(model.removal.moves.count == 1)
+        await model.undo([media.id])
+        #expect(!exists(fixture, "media") && model.rowState(media) == .inTrash(canUndo: true))
+        try await Task.sleep(for: .milliseconds(700))
+        await model.undo([media.id])
+        #expect(exists(fixture, "media/movie.bin"))
+        await model.moveToTrash([media.id])
+        #expect(exists(fixture, "media/movie.bin"))
+    }
+
+    @Test func theCollectorSurvives() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let model = await asked(fixture)
+        let (media, modules) = (try item("media", model), try item("project/node_modules", model))
+        model.collect(media.id)
+        await model.moveToTrash([modules.id])
+        #expect(model.collector.collection.items.map(\.id) == [media.id])
+        model.reviewSuggestions([try item("project", model).id])
+        model.collector.close()
+        await model.undo([modules.id])
+        #expect(model.collector.collection.items.map(\.id) == [media.id])
+    }
+
+    @Test func theMenuActionAnnouncesAndReviewMovesAtOnce() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let model = await asked(fixture)
+        let (media, modules) = (try item("media", model), try item("project/node_modules", model))
+        await model.moveToTrash([media.id], announce: true)
+        #expect(model.removal.announced == [media.id] && model.removal.reminder == .bar)
+        model.collect(modules.id)
+        #expect(model.removal.announced == nil)
+        model.collector.openReview()
+        await model.moveReviewedToTrash()
+        #expect(model.collector.stage == .results && !exists(fixture, "project/node_modules"))
+        await model.undo(model.collector.results.map(\.item.id))
+        #expect(exists(fixture, "project/node_modules/lib/big.bin"))
     }
 
     @Test func rescanningForgetsSuggestionsAndOutcomes() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let model = await asked(fixture)
-        let media = try item("media", model)
-        model.reviewSuggestions([media.id])
-        model.collector.request(.trash)
-        await model.confirmRemoval()
-        model.collector.close()
+        await model.moveToTrash([try item("media", model).id])
         model.rescan()
-        #expect(model.ask.turns.isEmpty && model.removals.isEmpty)
+        #expect(model.ask.turns.isEmpty && model.removal.records.isEmpty)
     }
 
-    @Test func deletingTheAskedItemKeepsItsConversation() async throws {
+    @Test func trashingTheAskedItemKeepsItsConversation() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let model = await asked(fixture)
         let (media, project) = (try item("media", model), try item("project", model))
         model.askAbout(media.id)
-        model.reviewSuggestions([media.id])
-        model.collector.request(.trash)
-        await model.confirmRemoval()
+        await model.moveToTrash([media.id])
         #expect(model.target == media.id && model.departedTarget?.name == "media")
+        await model.undo([media.id])
+        #expect(model.target == media.id && model.departedTarget == nil)
         model.enter(project.id)
-        #expect(model.departedTarget == nil && model.target == model.navigation.current)
+        #expect(model.target == model.navigation.current)
     }
 
     @Test func showingARowKeepsTheChat() async throws {
@@ -173,10 +272,9 @@ private final class Prompts: @unchecked Sendable {
         model.reveal(modules.id)
         #expect(model.navigation.current == (try item("project", model)).id)
         #expect(model.selection == modules.id && model.target == 0)
-        #expect(model.collector.collection.items.isEmpty)
     }
 
-    @Test func followUpHistoryHasNoBlock() async throws {
+    @Test func followUpHistoryAndFactsHoldNoMarkers() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let prompts = Prompts()
@@ -184,17 +282,7 @@ private final class Prompts: @unchecked Sendable {
         model.send("and then?")
         await model.ask.task?.value
         let history = try #require(prompts.sent.last?.components(separatedBy: "<history_data>").last)
-        #expect(history.contains("Remove these.") && !history.contains("disklyzer-remove"))
-        #expect(!history.contains("rebuilt"))
-    }
-
-    @Test func factsListFlaggedFoldersByRelativePath() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        let prompts = Prompts()
-        _ = await asked(fixture, prompts: prompts)
-        let prompt = try #require(prompts.sent.first)
-        #expect(prompt.contains("\"flaggedFolders\""))
-        #expect(prompt.contains("\"path\" : \"project/node_modules\""))
+        #expect(history.contains("Remove these.") && !history.contains("[[remove"))
+        #expect(prompts.sent.first?.contains("\"path\" : \"project/node_modules\"") == true)
     }
 }

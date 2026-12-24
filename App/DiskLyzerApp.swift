@@ -28,6 +28,11 @@ struct DiskLyzerApp: App {
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(model.screen != .browser)
             }
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { undo() }.keyboardShortcut("z")
+                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
             CommandGroup(after: .pasteboard) {
                 Button("Collect Selected") { model.collectSelected() }
                     .keyboardShortcut(.delete, modifiers: .command)
@@ -51,6 +56,15 @@ struct DiskLyzerApp: App {
             SettingsView(ask: model.ask).preferredColorScheme(.dark)
                 .scrollContentBackground(.hidden)
                 .background(Palette.window)
+        }
+    }
+
+    /// A text field keeps its own undo. Otherwise it brings back what was last moved to the Trash.
+    private func undo() {
+        if NSApp.keyWindow?.firstResponder is NSText {
+            NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+        } else {
+            Task { await model.undoLast() }
         }
     }
 }

@@ -17,7 +17,6 @@ struct ReviewSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             switch collector.stage {
             case .review: review
-            case .confirmTrash: confirmTrash
             case .confirmPermanent: confirmPermanent
             case .removing: ProgressView("Removing...").frame(maxWidth: .infinity, maxHeight: .infinity)
             case .results: ResultsList(model: model)
@@ -47,18 +46,8 @@ struct ReviewSheet: View {
         HStack {
             Button("Cancel", role: .cancel) { model.collector.close() }.keyboardShortcut(.cancelAction)
             Spacer()
-            Button("Delete Permanently...", role: .destructive) { model.collector.request(.permanent) }
-            Button("Move to Trash") { model.collector.request(.trash) }.keyboardShortcut(.defaultAction)
-        }
-    }
-
-    @ViewBuilder private var confirmTrash: some View {
-        Text("Move \(summary) to the Trash?").font(.title2.weight(.light))
-        Text("Disk space returns only after you empty the Trash.").foregroundStyle(.secondary)
-        HStack {
-            Spacer()
-            Button("Cancel", role: .cancel) { model.collector.back() }.keyboardShortcut(.cancelAction)
-            Button("Move to Trash") { remove() }
+            Button("Delete Permanently...", role: .destructive) { model.collector.requestPermanent() }
+            Button("Move to Trash") { Task { await model.moveReviewedToTrash() } }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isArmed)
         }
@@ -128,30 +117,53 @@ private struct ResultsList: View {
     var body: some View {
         let results = model.collector.results
         let failed = results.filter { $0.error != nil }
-        Text(failed.isEmpty ? "Removed \(Format.count(results.count, "item"))"
-             : "\(failed.count) of \(results.count) could not be removed")
+        let done = results.filter { $0.error == nil }.map(\.item.id)
+        let inTrash = done.contains { model.removal.records[$0]?.method == .trash }
+        let restored = !done.isEmpty && done.allSatisfy { model.removal.records[$0] == nil }
+        Text(title(results.count, failed: failed.count, inTrash: inTrash, restored: restored))
             .font(.title2.weight(.light))
         if model.collector.hasPartialFailure {
             Text("Some contents are already gone. Rescan to get correct sizes.").foregroundStyle(.orange)
         }
         List(results, id: \.item.id) { result in
-            VStack(alignment: .leading) {
-                Label(DisplayText.escaped(result.item.path), systemImage: result.error == nil ? "checkmark" : "xmark")
-                    .fixedSize(horizontal: false, vertical: true)
-                if let error = result.error {
-                    Text(DisplayText.escaped(error)).font(.caption).foregroundStyle(.orange)
-                }
-            }
-            .listRowSeparator(.hidden)
+            ResultLine(model: model, result: result).listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        if inTrash { TrashReminder() }
         HStack {
+            if inTrash {
+                Button("Undo All") { Task { await model.undo(done) } }
+                    .disabled(!done.contains(where: model.canUndo))
+            }
             Spacer()
             if model.collector.hasPartialFailure {
                 Button("Rescan") { model.rescan() }
             }
             Button("Done") { model.collector.close() }.keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private func title(_ count: Int, failed: Int, inTrash: Bool, restored: Bool) -> String {
+        if failed > 0 { return "\(failed) of \(count) could not be removed" }
+        if restored { return "Put back \(Format.count(count, "item"))" }
+        return inTrash ? "Moved \(Format.count(count, "item")) to the Trash" : "Removed \(Format.count(count, "item"))"
+    }
+}
+
+private struct ResultLine: View {
+    let model: AppModel
+    let result: RemovalResult
+
+    var body: some View {
+        let restored = result.error == nil && model.removal.records[result.item.id] == nil
+        VStack(alignment: .leading) {
+            Label(DisplayText.escaped(result.item.path),
+                  systemImage: result.error != nil ? "xmark" : restored ? "arrow.uturn.backward" : "checkmark")
+                .fixedSize(horizontal: false, vertical: true)
+            if let error = result.error ?? model.removal.errors[result.item.id] {
+                Text(DisplayText.escaped(error)).font(.caption).foregroundStyle(.orange)
+            }
         }
     }
 }

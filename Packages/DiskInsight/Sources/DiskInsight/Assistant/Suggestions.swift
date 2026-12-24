@@ -5,100 +5,104 @@ public struct Suggestion: Equatable, Sendable {
     /// Relative to the item asked about, where "." is that item.
     public let path: String
     public let components: [String]
-    public let reason: String
+
+    init(path: String, components: [String]) {
+        self.path = path
+        self.components = components
+    }
+}
+
+/// An answer in order: its Markdown, and the folders it proposes where it mentions them.
+public enum AnswerSegment: Equatable, Sendable {
+    case text(String)
+    case item(Suggestion)
 }
 
 public enum Suggestions {
-    static let tag = "disklyzer-remove"
+    static let opening = "[[remove:"
     static let limit = 12
-    private static let reasonLimit = 120
 
-    /// Splits an answer, finished or still arriving, into the text to show and the proposals of its
-    /// last finished block. The block and any partly typed start of it are never part of the text.
-    public static func parse(_ answer: String) -> (visibleText: String, items: [Suggestion]) {
-        var lines = answer.components(separatedBy: "\n")
-        var shown: [String] = []
-        var block: (fence: String, body: [String])?
-        var lastBody: [String]?
-        var other: String?
-        var removed = false
+    /// Splits an answer, finished or still arriving, at the lines that hold only a marker. A marker,
+    /// or a partly typed one, is never part of the text. Inside a code block it is ordinary text.
+    public static func parse(_ answer: String) -> [AnswerSegment] {
+        let lines = answer.components(separatedBy: "\n")
         let unterminated = answer.unicodeScalars.last != "\n" ? lines.count - 1 : nil
-        for index in lines.indices {
-            let line = lines[index].trimmingCharacters(in: .whitespacesAndNewlines)
-            let (fence, info) = split(line)
-            if let open = block {
-                if closes(open.fence, fence: fence, info: info) {
-                    lastBody = open.body
-                    block = nil
-                } else {
-                    block?.body.append(lines[index])
-                }
-            } else if fence.count >= 3 && info == tag {
-                block = (fence, [])
-                lastBody = nil
-                removed = true
-            } else if let open = other, closes(open, fence: fence, info: info) {
-                other = nil
-                shown.append(lines[index])
-            } else if index == unterminated && mayBecomeOurs(fence: fence, info: info) {
-                removed = true
-            } else {
-                if other == nil && fence.count >= 3 { other = fence }
-                shown.append(lines[index])
+        var segments: [AnswerSegment] = []
+        var text: [String] = []
+        var fence: String?
+        // Keyed by bytes, because two spellings that compare equal are two different files.
+        var named: Set<[UInt8]> = []
+        for (index, line) in lines.enumerated() {
+            let content = afterBullet(line.trimmingCharacters(in: .whitespacesAndNewlines))
+            if let open = fence {
+                if closes(open, content) { fence = nil }
+                text.append(line)
+            } else if let path = markerBody(content) {
+                guard let item = suggestion(path), named.count < limit || named.contains(Array(item.path.utf8))
+                else { continue }
+                named.insert(Array(item.path.utf8))
+                if !text.isEmpty { segments.append(.text(text.joined(separator: "\n"))) }
+                text = []
+                segments.append(.item(item))
+            } else if !(index == unterminated && !content.isEmpty && opening.hasPrefix(content)) {
+                fence = opensFence(content)
+                text.append(line)
             }
         }
-        lines = shown
-        let text = lines.joined(separator: "\n")
-        return (removed ? text.trimmingCharacters(in: .whitespacesAndNewlines) : text,
-                lastBody.map(items) ?? [])
+        if !text.isEmpty { segments.append(.text(text.joined(separator: "\n"))) }
+        return segments
     }
 
-    /// The run of backticks or tildes that starts a line, and what follows it.
-    private static func split(_ line: String) -> (fence: String, info: String) {
-        guard let first = line.first, first == "`" || first == "~" else { return ("", line) }
-        let fence = String(line.prefix { $0 == first })
-        return (fence, line.dropFirst(fence.count).trimmingCharacters(in: .whitespaces))
+    public static func items(_ segments: [AnswerSegment]) -> [Suggestion] {
+        segments.compactMap { if case .item(let item) = $0 { item } else { nil } }
     }
 
-    private static func closes(_ open: String, fence: String, info: String) -> Bool {
-        info.isEmpty && fence.count >= open.count && fence.first == open.first
+    /// The answer without any marker, for copying and for the history.
+    public static func visibleText(_ segments: [AnswerSegment]) -> String {
+        segments.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n")
     }
 
-    private static func mayBecomeOurs(fence: String, info: String) -> Bool {
-        guard !fence.isEmpty else { return false }
-        return info.isEmpty || (fence.count >= 3 && tag.hasPrefix(info))
+    /// Drops a list bullet or number, which may stand before a marker or a fence.
+    private static func afterBullet(_ line: String) -> String {
+        let number = line.prefix { $0.isASCII && $0.isNumber }
+        var rest = line.dropFirst(number.count)
+        let marks: [Character] = number.isEmpty ? ["-", "*", "+"] : [".", ")"]
+        guard let mark = rest.first, marks.contains(mark), rest.dropFirst().first == " " else { return line }
+        rest = rest.dropFirst()
+        return String(rest.drop { $0 == " " })
     }
 
-    private struct Entry: Decodable {
-        let path: String
-        let reason: String
+    /// What a marker line names: nil if the line is not one, and empty if the marker is broken.
+    private static func markerBody(_ line: String) -> String? {
+        guard line.hasPrefix(opening) else { return nil }
+        let body = line.dropFirst(opening.count)
+        guard body.contains("]]") else { return "" }
+        // Words after the marker make it part of a sentence.
+        guard body.hasSuffix("]]") else { return nil }
+        let path = body.dropLast(2)
+        return String(path.first == " " ? path.dropFirst() : path)
     }
 
-    private static func items(_ body: [String]) -> [Suggestion] {
-        // Anything that is not the expected list proposes nothing.
-        guard let entries = try? JSONDecoder().decode([Entry].self, from: Data(body.joined(separator: "\n").utf8))
-        else { return [] }
-        // Keyed by bytes, because two spellings that compare equal are two different files.
-        var seen: Set<[UInt8]> = []
-        let valid = entries.compactMap { entry -> Suggestion? in
-            guard !hasControls(entry.reason), let components = components(of: entry.path),
-                  seen.insert(Array(entry.path.utf8)).inserted else { return nil }
-            return Suggestion(path: entry.path, components: components,
-                              reason: String(entry.reason.prefix(reasonLimit)))
-        }
-        return Array(valid.prefix(limit))
+    private static func opensFence(_ line: String) -> String? {
+        guard let first = line.first, first == "`" || first == "~" else { return nil }
+        let run = String(line.prefix { $0 == first })
+        // Backticks later in the line make it inline code, not a block.
+        guard run.count >= 3, first == "~" || !line.dropFirst(run.count).contains("`") else { return nil }
+        return run
     }
 
-    private static func hasControls(_ text: String) -> Bool {
-        text.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    private static func closes(_ open: String, _ line: String) -> Bool {
+        line.count >= open.count && line.allSatisfy { $0 == open.first }
     }
 
     /// Nil for anything but "." or a plain relative path. It splits on bytes, as the disk does.
-    private static func components(of path: String) -> [String]? {
-        if path == "." { return [] }
-        guard !hasControls(path) else { return nil }
+    private static func suggestion(_ path: String) -> Suggestion? {
+        if path == "." { return Suggestion(path: path, components: []) }
+        let hasControls = path.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        guard !hasControls, !path.contains("]]") else { return nil }
         let parts = path.utf8.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)
             .map { String(decoding: $0, as: UTF8.self) }
-        return parts.contains { $0.isEmpty || $0 == "." || $0 == ".." } ? nil : parts
+        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
+        return Suggestion(path: path, components: parts)
     }
 }

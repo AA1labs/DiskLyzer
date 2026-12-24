@@ -22,8 +22,10 @@ To scan a folder at launch, run the app with `--scan <path>`.
 - Click a segment to enter a folder and the centre to go up. Right-click for Ask, Collect, Reveal in Finder,
   Open in Terminal and Copy Path.
 - **Problems** lists flagged folders. "Safe" is a recommendation from names and markers, not a guarantee.
-- Drag items to the collector at the bottom left, then **Review**. Move to Trash is the default. Disk space
-  returns after you empty the Trash. Delete Permanently cannot be undone.
+- Right-click > **Move to Trash** moves an item at once. **Undo** in the bar, or Command-Z, puts it back.
+- Drag items to the collector at the bottom left, then **Review**. Move to Trash is the default and acts
+  at once, with Undo All afterwards. Disk space returns after you empty the Trash, and emptying it ends
+  Undo. Delete Permanently asks first and cannot be undone.
 
 ## Full Disk Access
 
@@ -39,10 +41,11 @@ flagged folders inside.
 "Let it look inside" (Claude only) also lets it read files in that folder. Codex can read files anywhere on
 this Mac, so the app asks for your consent before the first use.
 
-An answer that recommends removing something can list folders under **Suggested by Claude** (or Codex).
-Each row shows the name, size and local verdict from the scan, with the assistant's reason. **Delete...** and
-**Review All...** open the same Review step as the collector. Nothing is removed until you confirm there, and
-what you had already collected stays. Names that are not in the scan are left out.
+When an answer recommends removing something, a row for that folder appears beside the text, with the name,
+size and local verdict from the scan. **Move to Trash** acts at once, under the same checks as the collector,
+and the button becomes **Undo**. **Move All to Trash** and **Undo All** do it for every row of the answer.
+Permanent delete is only in the row's right-click menu and keeps its Review and confirmation. Names that are
+not in the scan get no row.
 
 ## Tests
 
