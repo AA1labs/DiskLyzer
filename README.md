@@ -36,10 +36,23 @@ can do about it: green is safe to remove, striped amber is worth checking first,
 
 ## Install
 
+With Homebrew:
+
+```sh
+brew tap AA1labs/tap
+brew trust AA1labs/tap
+brew install --cask disklyzer
+```
+
+The second line tells Homebrew that you trust this tap. It is needed once.
+
+Or by hand:
+
 1. Download the `.dmg` from the [latest release](https://github.com/AA1labs/DiskLyzer/releases/latest).
 2. Drag DiskLyzer to Applications and open it.
-3. For a complete scan, turn it on in **System Settings > Privacy & Security > Full Disk Access**, then reopen it.
-   It works without this, but some folders cannot be read and show as hidden space.
+
+Either way, for a complete scan turn it on in **System Settings > Privacy & Security > Full Disk Access**, then
+reopen it. It works without this, but some folders cannot be read and show as hidden space.
 
 Needs macOS 15 or later on a Mac with Apple silicon. The app is signed and notarized by Apple.
 
