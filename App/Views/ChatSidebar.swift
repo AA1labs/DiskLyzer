@@ -12,12 +12,11 @@ struct ChatSidebar: View {
             if let info = present ?? model.departedTarget {
                 header(info)
                 Divider().overlay(Palette.separator)
-                ChatConversation(model: model, turns: model.ask.turns[model.target] ?? [], isBusy: model.ask.isRunning) {
-                    model.send($0, lookInside: model.looksInside)
-                }
-                .id(model.target)
+                let subject = ChatSubject.node(present, in: model)
+                ChatConversation(model: model, subject: subject, lookInside: model.looksInside)
+                    .id(model.target)
                 if present != nil {
-                    ChatComposer(model: model, info: info, lookInside: $model.looksInside)
+                    ChatComposer(model: model, subject: subject, lookInside: $model.looksInside)
                 } else {
                     Text("This item is no longer in the scan.")
                         .font(.caption).foregroundStyle(Palette.secondary).padding(12)

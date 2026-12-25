@@ -71,10 +71,10 @@ private struct ItemLine: View {
     var body: some View {
         Group {
             if item.needsAdministrator {
-                content.padding(.leading, 20)
+                content.padding(.leading, 26)
             } else {
                 Toggle(isOn: Binding(get: { model.isChosen(item) }, set: { model.choose(item, $0) })) { content }
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.rowCheckbox)
                     .disabled(model.isRemoving)
             }
         }
@@ -83,7 +83,7 @@ private struct ItemLine: View {
     }
 
     private var content: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(DisplayText.escaped((item.path as NSString).lastPathComponent))
                     .lineLimit(1).truncationMode(.middle)

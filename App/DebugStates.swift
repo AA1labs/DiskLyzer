@@ -13,7 +13,9 @@ import AppKit
         Task {
             await model.scanTask?.value
             await model.layoutTask?.value
-            if state.hasPrefix("apps") {
+            if state.hasPrefix("quick") || state.hasPrefix("files") || state.hasPrefix("dup") {
+                await DebugFiles.show(state, in: model)
+            } else if state.hasPrefix("apps") {
                 await DebugApps.show(state, in: model)
             } else {
                 show(state, in: model)
@@ -86,7 +88,8 @@ import AppKit
     private static func resize() {
         guard let size = LaunchOptions.value("--size"),
               let window = NSApp.windows.first(where: \.isVisible) else { return }
-        window.setContentSize(size == "min" ? window.contentMinSize : NSSize(width: 1240, height: 800))
+        let normal = NSSize(width: 1240, height: size == "tall" ? 1500 : 800)
+        window.setContentSize(size == "min" ? window.contentMinSize : normal)
     }
 
     /// A window that is only drawn into a file need not be seen.

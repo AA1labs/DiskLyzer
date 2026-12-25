@@ -5,6 +5,13 @@ import SwiftUI
 struct NodeMenu: View {
     let model: AppModel
     let id: NodeID
+    /// The file lists put Finder first.
+    var finderFirst = false
+    /// Why this item cannot be removed on its own.
+    var blocked: String?
+    /// In place of the plain move, where more has to be checked.
+    var trash: (() -> Void)?
+    var allowsCollect = true
 
     var body: some View {
         if let snapshot = model.snapshot, let info = snapshot.info(id) {
@@ -12,26 +19,46 @@ struct NodeMenu: View {
             Text(DisplayText.escaped(info.name))
             Divider()
             if !model.isComplete { Text(AppModel.unavailableReason) }
-            Button("Ask") { model.askAbout(id) }
-                .availableWhenComplete(model)
-            Button("Move to Trash") { Task { await model.moveToTrash([id], announce: true) } }
-                .disabled(model.refusal(for: id) != nil)
-            if model.collector.contains(id) {
-                Button("Remove from Review List") { model.collector.drop(id) }
+            if finderFirst {
+                places(path, isFolder: info.kind == .folder)
+                Divider()
+                actions
             } else {
-                Button("Add to Review List") { model.collect(id) }
-                    .availableWhenComplete(model)
+                actions
+                Divider()
+                places(path, isFolder: info.kind == .folder)
             }
-            Divider()
-            Button("Reveal in Finder") { path.map(SystemActions.reveal) }
-                .disabled(path == nil)
-            Button("Open in Terminal") {
-                path.map { SystemActions.openInTerminal($0, isFolder: info.kind == .folder) }
-            }
-            .disabled(path == nil)
-            Button("Copy Path") { path.map(SystemActions.copy) }
-                .disabled(path == nil)
         }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button(finderFirst ? "Ask \(model.ask.provider.label)" : "Ask") { model.askAbout(id) }
+            .availableWhenComplete(model)
+        Button("Move to Trash") {
+            if let trash { trash() } else { Task { await model.moveToTrash([id], announce: true) } }
+        }
+        .disabled(blocked != nil || model.refusal(for: id) != nil)
+        if !allowsCollect {
+            EmptyView()
+        } else if model.collector.contains(id) {
+            Button("Remove from Review List") { model.collector.drop(id) }
+        } else {
+            Button("Add to Review List") { model.collect(id) }
+                .disabled(blocked != nil)
+                .availableWhenComplete(model)
+        }
+        if let blocked { Text(blocked) }
+    }
+
+    @ViewBuilder private func places(_ path: String?, isFolder: Bool) -> some View {
+        Button("Reveal in Finder") { path.map(SystemActions.reveal) }
+            .disabled(path == nil)
+        Button("Open in Terminal") {
+            path.map { SystemActions.openInTerminal($0, isFolder: isFolder) }
+        }
+        .disabled(path == nil)
+        Button("Copy Path") { path.map(SystemActions.copy) }
+            .disabled(path == nil)
     }
 }
 

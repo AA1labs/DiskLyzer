@@ -55,19 +55,24 @@ extension AppModel {
     // MARK: What a row shows
 
     func rowState(_ item: SuggestedItem) -> RowState {
-        if removal.busy.contains(item.id) { return .working }
-        if removal.records[item.id] != nil {
-            return removal.records[item.id]?.method == .trash
-                ? .inTrash(canUndo: canUndo(item.id)) : .deleted
+        // Listed problems were checked when the map was made. Moving them checks again.
+        rowState(id: item.id, trail: item.trail) {
+            map.items[item.id] != nil ? map.refusals[item.id] : refusal(for: item.id)
+        }
+    }
+
+    /// What any row shows. `trail` leads from the root to the item, and `reason` is why it stays.
+    func rowState(id: NodeID, trail: [NodeID], reason: () -> String?) -> RowState {
+        if removal.busy.contains(id) { return .working }
+        if let record = removal.records[id] {
+            return record.method == .trash ? .inTrash(canUndo: canUndo(id)) : .deleted
         }
         // It may have gone with a folder above it.
-        if let above = item.trail.reversed().lazy.compactMap({ self.removal.records[$0] }).first {
+        if let above = trail.reversed().lazy.compactMap({ self.removal.records[$0] }).first {
             return above.method == .trash ? .inTrash(canUndo: false) : .deleted
         }
-        guard snapshot?.info(item.id) != nil else { return .removed }
-        // Listed problems were checked when the map was made. Moving them checks again.
-        let reason = map.items[item.id] != nil ? map.refusals[item.id] : refusal(for: item.id)
-        return reason.map(RowState.refused) ?? .available
+        guard snapshot?.info(id) != nil else { return .removed }
+        return reason().map(RowState.refused) ?? .available
     }
 
     /// Why the item cannot be removed, by the collector's own rules.
@@ -105,11 +110,14 @@ extension AppModel {
     // MARK: One click
 
     /// Moves these items to the Trash at once, under the collector's rules and the cleaner's checks.
-    func moveToTrash(_ ids: [NodeID], announce: Bool = false, turn: UUID? = nil) async {
+    /// `check` runs immediately before the move, and nothing moves if it says no.
+    func moveToTrash(_ ids: [NodeID], announce: Bool = false, turn: UUID? = nil,
+                     check: @escaping @MainActor () async -> Bool = { true }) async {
         guard isComplete, collector.stage == .idle, isReady(ids), !batch(ids).items.isEmpty else { return }
         let marked = Set(ids.filter { refusal(for: $0) == nil })
         mark(marked, busy: true)
         await serialised { [self] in
+            guard await check() else { return mark(marked, busy: false) }
             let results = await collector.clean(batch(ids).items, method: .trash)
             let moved = results.filter { $0.error == nil }.map(\.item.id)
             if announce && !moved.isEmpty { removal.announced = moved }

@@ -44,6 +44,28 @@ was read. Going back to the start screen keeps the scan running, and afterwards 
   at once, with Undo All afterwards. Disk space returns after you empty the Trash, and emptying it ends
   Undo. Delete Permanently asks first and cannot be undone.
 
+## Large Files and Duplicates
+
+Two more views beside Sunburst and Bars, for the folder shown. Both need a finished scan.
+
+- **Large Files** lists up to 500 files, largest first, with a name filter. Files under about 1 MB are not
+  listed. A file inside a package, a protected place or a Git repository cannot be removed on its own.
+- **Duplicates** reads nothing until you press **Find Duplicates**. Contents are compared on this Mac only.
+  Nothing is ticked at first and the last copy cannot be ticked. Each group is read again immediately before
+  its copies move to the Trash, and nothing moves if no kept copy is still identical. There is no permanent
+  delete here.
+
+## Quick Clean
+
+**Quick Clean** on the start screen frees space without a full scan.
+
+- **Safe** caches from a fixed list start ticked. **Check first: app caches** start unticked, every time.
+- Caches of a running app cannot be ticked, and apps are looked for again just before each removal.
+- Click a row for what it is and how it comes back. Only the box ticks it.
+- Deleting is **permanent** and asks first. The Trash is only sized, never emptied.
+- **Ask Claude** or **Codex** about all suggestions or one. The prompt holds names, locations from `~`, sizes,
+  dates, the app's verdict and free space. Answers are advice and never change a tick.
+
 ## Applications
 
 **Applications** on the start screen lists the apps in `/Applications` and `~/Applications` and needs no scan.

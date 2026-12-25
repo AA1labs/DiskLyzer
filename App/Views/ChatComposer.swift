@@ -6,7 +6,7 @@ import SwiftUI
 /// The question field with its send button and options, pinned under the conversation.
 struct ChatComposer: View {
     @Bindable var model: AppModel
-    let info: NodeInfo
+    let subject: ChatSubject
     @Binding var lookInside: Bool
     @State private var preview: Draft?
     @FocusState private var isTyping: Bool
@@ -18,15 +18,15 @@ struct ChatComposer: View {
                 sendButton
             }
             options
-            if !model.isComplete {
-                Text(AppModel.unavailableReason).font(.caption).foregroundStyle(Palette.secondary)
+            if let reason = subject.unavailable {
+                Text(reason).font(.caption).foregroundStyle(Palette.secondary)
             }
         }
         .padding(12)
         .onChange(of: isTyping) { model.isTyping = isTyping }
         .onDisappear { model.isTyping = false }
         .sheet(item: $preview) { draft in
-            PromptPreview(text: draft.prompt, provider: draft.provider) { model.send(draft) }
+            PromptPreview(text: draft.prompt, provider: draft.provider) { subject.send(draft) }
         }
     }
 
@@ -54,7 +54,7 @@ struct ChatComposer: View {
             roundButton("Stop", symbol: "stop.circle.fill") { model.ask.cancel() }
         } else {
             roundButton("Ask", symbol: "arrow.up.circle.fill") { send() }.disabled(trimmed.isEmpty)
-                .availableWhenComplete(model, help: "Ask")
+                .available(subject, help: "Ask")
         }
     }
 
@@ -89,26 +89,27 @@ struct ChatComposer: View {
         }
         .labelsHidden()
         .fixedSize()
-        if model.ask.provider == .claude && info.kind == .folder {
+        if model.ask.provider == .claude && subject.canLookInside {
             Toggle("Let it look inside", isOn: $lookInside)
+                .toggleStyle(RowCheckboxStyle(spacing: 6))
                 .fixedSize()
-                .availableWhenComplete(
-                    model, help: "Claude may read and search files in this folder only, and sends what it reads.")
+                .available(subject, help: "Claude may read and search files in this folder only, "
+                           + "and sends what it reads.")
         }
     }
 
     @ViewBuilder private var actions: some View {
-        if !(model.ask.turns[model.target] ?? []).isEmpty { quickMenu }
-        Button("Show Prompt") { preview = model.draft(current, lookInside: lookInside) }
+        if !(model.ask.turns[subject.node] ?? []).isEmpty { quickMenu }
+        Button("Show Prompt") { preview = subject.draft(current, lookInside) }
             .buttonStyle(LinkStyle())
             .fixedSize()
-            .availableWhenComplete(model, help: "See the exact text before it is sent")
+            .available(subject, help: "See the exact text before it is sent")
     }
 
     private var quickMenu: some View {
         Menu {
-            ForEach(QuickQuestion.allCases, id: \.self) { quick in
-                Button(quick.shortText) { model.send(quick.text, lookInside: lookInside) }
+            ForEach(subject.questions, id: \.self) { quick in
+                Button(quick.title) { subject.ask(quick.text, lookInside: lookInside) }
             }
         } label: {
             Image(systemName: "text.bubble")
@@ -118,16 +119,25 @@ struct ChatComposer: View {
         .fixedSize()
         .disabled(model.ask.isRunning)
         .accessibilityLabel("Quick questions")
-        .availableWhenComplete(model, help: "Quick questions")
+        .available(subject, help: "Quick questions")
     }
 
     private var trimmed: String { model.chat.draftText.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var current: String { trimmed.isEmpty ? QuickQuestion.whatIsThis.text : trimmed }
+    private var current: String { trimmed.isEmpty ? subject.fallback : trimmed }
 
     private func send() {
         // Return in an empty field must not send anything.
         guard !model.ask.isRunning, !trimmed.isEmpty else { return }
-        model.send(trimmed, lookInside: lookInside)
+        guard subject.unavailable == nil else { return }
+        subject.ask(trimmed, lookInside: lookInside)
         model.chat.draftText = ""
+    }
+}
+
+private extension View {
+    func available(_ subject: ChatSubject, help: String) -> some View {
+        disabled(subject.unavailable != nil)
+            .help(subject.unavailable ?? help)
+            .accessibilityHint(subject.unavailable ?? "")
     }
 }

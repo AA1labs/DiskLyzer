@@ -3,20 +3,21 @@ import DiskEngine
 import DiskInsight
 import SwiftUI
 
-/// The questions and answers about one item, following new text while the reader is at the bottom.
+/// The questions and answers about one subject, following new text while the reader is at the bottom.
 struct ChatConversation: View {
     let model: AppModel
-    let turns: [Turn]
-    let isBusy: Bool
-    let ask: (String) -> Void
+    let subject: ChatSubject
+    let lookInside: Bool
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var following = true
+
+    private var turns: [Turn] { model.ask.turns[subject.node] ?? [] }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if turns.isEmpty { quickQuestions }
-                ForEach(turns) { TurnView(model: model, node: model.target, turn: $0) }
+                ForEach(turns) { TurnView(model: model, node: subject.node, turn: $0) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,15 +42,15 @@ struct ChatConversation: View {
 
     private var quickQuestions: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(QuickQuestion.allCases, id: \.self) { quick in
-                Button { ask(quick.text) } label: {
-                    Text(quick.shortText).frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(subject.questions, id: \.self) { quick in
+                Button { subject.ask(quick.text, lookInside: lookInside) } label: {
+                    Text(quick.title).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
         .controlSize(.large)
-        .disabled(isBusy)
-        .availableWhenComplete(model)
+        .disabled(model.ask.isRunning || subject.unavailable != nil)
+        .help(subject.unavailable ?? "")
     }
 }
 

@@ -49,6 +49,48 @@ public struct FolderFacts: Sendable {
     }
 }
 
+/// One cache that could be cleaned, as the list knows it. Its location starts at `~`.
+public struct CleanFacts: Sendable, Encodable {
+    let name, category, location: String
+    let bytes: UInt64
+    let files: Int
+    let modified: Date?
+    let localVerdict, localReason: String
+    let appIsOpen, ticked: Bool
+
+    public init(name: String, category: String, location: String, bytes: UInt64, files: Int, modified: Date?,
+                verdict: String, reason: String, appIsOpen: Bool, ticked: Bool) {
+        self.name = name
+        self.category = category
+        self.location = location
+        self.bytes = bytes
+        self.files = files
+        self.modified = modified
+        localVerdict = verdict
+        localReason = reason
+        self.appIsOpen = appIsOpen
+        self.ticked = ticked
+    }
+}
+
+public struct CleanListFacts: Sendable, Encodable {
+    /// Larger ones come first, and no more than this many are sent.
+    public static let limit = 60
+
+    let items: [CleanFacts]
+    let notListed: Int
+    let notListedBytes: UInt64
+    let freeBytes: UInt64?
+
+    public init(_ all: [CleanFacts], freeBytes: UInt64?) {
+        let sorted = all.sorted { $0.bytes > $1.bytes }
+        items = Array(sorted.prefix(Self.limit))
+        notListed = sorted.count - items.count
+        notListedBytes = sorted.dropFirst(Self.limit).reduce(0) { $0 + $1.bytes }
+        self.freeBytes = freeBytes
+    }
+}
+
 public struct Exchange: Sendable {
     let question: String
     let answer: String

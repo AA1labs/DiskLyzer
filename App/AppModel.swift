@@ -4,9 +4,13 @@ import Foundation
 import Observation
 
 @Observable @MainActor final class AppModel {
-    enum Screen { case start, browser, applications }
+    enum Screen { case start, browser, applications, quickClean }
     enum Tab: String, CaseIterable { case toFree = "To free", all = "All folders" }
-    enum ViewMode: String, CaseIterable { case sunburst = "Sunburst", bars = "Bars" }
+    enum ViewMode: String, CaseIterable {
+        case sunburst = "Sunburst", bars = "Bars", largeFiles = "Large Files", duplicates = "Duplicates"
+        /// A list of files in place of the map.
+        var isFileList: Bool { self == .largeFiles || self == .duplicates }
+    }
     typealias ScanFunction = @Sendable (URL, ScanControl) -> AsyncThrowingStream<ScanUpdate, Error>
 
     var screen = Screen.start
@@ -56,7 +60,12 @@ import Observation
     var expandedProblem: ExpandedProblem?
     /// The item for which "Let it look inside" is ticked.
     var lookInsideTarget: NodeID?
-    var viewMode = ViewMode.sunburst
+    var viewMode = ViewMode.sunburst {
+        didSet { if viewMode != oldValue { changeView() } }
+    }
+    let files = LargeFilesModel()
+    var duplicates: DuplicatesModel
+    var quick: QuickCleanModel
     /// The block id under the pointer, shared by the map and the list.
     let hover = HoverState()
     var hovered: String? {
@@ -73,13 +82,15 @@ import Observation
     var collector: CollectorModel
     let chat: ChatPane
     var uninstall: UninstallModel
-    private var rootURL: URL?
-    private let stopQuestions: @Sendable () async -> Void
+    private(set) var rootURL: URL?
+    let stopQuestions: @Sendable () async -> Void
     private let scanFolder: ScanFunction
 
     init(ask run: AskFunction? = nil, cleaner: Cleaner = Cleaner(), defaults: UserDefaults = .standard,
          scanFolder: @escaping ScanFunction = { DiskScanner().scan(root: $0, control: $1) },
-         uninstall: UninstallModel? = nil) {
+         uninstall: UninstallModel? = nil, quick: QuickCleanModel? = nil, duplicates: DuplicatesModel? = nil) {
+        self.quick = quick ?? QuickCleanModel()
+        self.duplicates = duplicates ?? DuplicatesModel()
         self.scanFolder = scanFolder
         self.uninstall = uninstall ?? UninstallModel()
         let client = AssistantClient()
@@ -88,49 +99,21 @@ import Observation
         collector = CollectorModel(cleaner: cleaner)
         chat = ChatPane(defaults: defaults)
         ask.resolve = { [weak self] items, node in
-            self?.base.map { SuggestionList.resolve(items, from: node, in: $0) }
+            // An answer about Quick Clean gets no removal rows.
+            guard node < QuickCleanModel.firstChatKey else { return nil }
+            return self?.base.map { SuggestionList.resolve(items, from: node, in: $0) }
         }
         refreshVolumes()
     }
 
-    var space: VolumeSpace? {
-        guard isComplete, let volume, let total = snapshot?.info(0)?.bytes else { return nil }
-        return VolumeSpace(volume: volume, scanned: total)
-    }
-
-    var breadcrumb: [NodeInfo] {
-        guard let snapshot else { return [] }
-        return snapshot.ancestors(of: navigation.current).compactMap { snapshot.info($0) }
-    }
-
-    var target: NodeID { askTarget ?? navigation.current }
-
-    func title(of info: NodeInfo) -> String {
-        guard info.id == 0 else { return info.name }
-        return volume?.name ?? (info.name.isEmpty ? "/" : info.name)
-    }
-
     func refreshVolumes() { volumes = VolumeInfo.mounted() }
-
-    /// The disk whose row shows the scan. Nil when a folder is being scanned.
-    var scanRow: URL? { scanning.flatMap { disk(at: $0.url) } }
-
-    /// The finished scan that the start screen can open again.
-    var finishedScan: URL? { isComplete && scanning == nil ? rootURL : nil }
-
-    /// The disk whose row offers the finished scan. Nil when a folder was scanned.
-    var finishedRow: URL? { finishedScan.flatMap(disk) }
-
-    private func disk(at url: URL) -> URL? {
-        let path = url.resolvingSymlinksInPath().path
-        return volumes.first { $0.url.path == path }?.url
-    }
 
     // MARK: Scanning
 
     /// Node ids belong to one scan, so the tree stays until a removal is over.
-    private var isRemoving: Bool {
-        removal.pending > 0 || collector.stage == .removing || uninstall.isRemoving
+    var isRemoving: Bool {
+        removal.pending > 0 || collector.stage == .removing || uninstall.isRemoving || quick.isRemoving
+            || duplicates.isMoving
     }
 
     func scan(_ url: URL) {
@@ -173,6 +156,8 @@ import Observation
         waitingOn = nil
         ask.reset()
         collector.reset()
+        files.reset()
+        duplicates.reset()
     }
 
     private func start(_ url: URL) {
@@ -289,6 +274,8 @@ import Observation
     func showStart() {
         guard !isRemoving else { return }
         ask.cancel()
+        duplicates.stop()
+        if screen == .quickClean { quick.close() }
         refreshVolumes()
         screen = .start
         prioritizeCurrent()
@@ -308,9 +295,28 @@ import Observation
         uninstall.open()
     }
 
+    /// Quick Clean needs no scan either, and waits for a running one.
+    func showQuickClean() {
+        guard scanning == nil, !isRemoving else { return }
+        ask.cancel()
+        duplicates.stop()
+        screen = .quickClean
+        quick.open()
+    }
+
+    /// What belongs to the view that was left does not carry over.
+    private func changeView() {
+        selection = nil
+        expandedProblem = nil
+        hovered = nil
+        if viewMode != .duplicates { duplicates.stop() }
+        refreshFiles()
+    }
+
     /// A refresh of the same folder keeps the pointer on its block.
     func refreshLayout(keepingHover: Bool = false) {
         layoutTask?.cancel()
+        refreshFiles()
         guard let snapshot else { return }
         let node = navigation.current
         let fill = node == 0 ? space?.fill ?? 1 : 1
@@ -354,19 +360,6 @@ import Observation
     }
     #endif
 
-    // MARK: Quitting
-
-    var hasUnfinishedWork: Bool { isRemoving || ask.isRunning }
-
-    /// Lets a removal finish, and stops a question so that no CLI is left running.
-    func finishBeforeQuitting() async {
-        ask.cancel()
-        await stopQuestions()
-        while isRemoving {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-    }
-
     /// Derives the shown tree again after something was removed or put back.
     func rebuild() async {
         guard let base, let before = snapshot else { return }
@@ -378,8 +371,10 @@ import Observation
         let trail = before.ancestors(of: navigation.current)
         let asked = target
         snapshot = after
+        let place = navigation.current
         collector.refresh(from: after)
         navigation = navigation.recovering(trail: trail) { after.info($0) != nil }
+        if navigation.current != place { duplicates.reset() }
         keepConversation(about: asked, before: before, after: after)
         if let selection, after.info(selection) == nil { self.selection = nil }
         refreshVolumes()

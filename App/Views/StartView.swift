@@ -22,6 +22,7 @@ struct StartView: View {
                     Spacer()
                 }
                 applications
+                quickClean
                 if !hasFullAccess { accessNotice }
             }
             .frame(maxWidth: 680)
@@ -77,6 +78,31 @@ struct StartView: View {
             .padding(.vertical, 12)
             Divider().overlay(Palette.separator)
         }
+    }
+
+    private var quickClean: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Image(systemName: "sparkles").font(.system(size: 26, weight: .light))
+                    .frame(width: 32).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Quick Clean").font(.title3.weight(.light))
+                    Text("Free space fast without a full scan").foregroundStyle(Palette.secondary)
+                    if model.isLowOnSpace {
+                        Label("This disk is almost full", systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(Palette.checkFirst)
+                    }
+                }
+                Spacer()
+                Button("Open") { model.showQuickClean() }
+                    .buttonStyle(AppButtonStyle(isProminent: model.isLowOnSpace))
+                    .accessibilityLabel("Open Quick Clean")
+                    .disabled(model.scanning != nil)
+            }
+            .padding(.vertical, 12)
+            Divider().overlay(Palette.separator)
+        }
+        .padding(.top, -18)
     }
 
     private var accessNotice: some View {

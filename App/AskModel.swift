@@ -97,12 +97,19 @@ struct Draft: Identifiable, Sendable {
     }
 
     func draft(_ question: String, facts: FolderFacts, node: NodeID, lookInside: LookInside?) -> Draft {
+        draft(question, node: node, lookInside: lookInside) {
+            PromptBuilder().prompt(facts: facts, history: $0, question: question)
+        }
+    }
+
+    /// `prompt` writes the text from what was said before about the same thing.
+    func draft(_ question: String, node: NodeID, lookInside: LookInside?,
+               prompt: ([Exchange]) -> String) -> Draft {
         let history = (turns[node] ?? [])
             // One provider never sees what another one answered or read.
             .filter { $0.provider == provider && !$0.isRunning && !$0.answer.isEmpty }
             .map { Exchange(question: $0.question, answer: Suggestions.visibleText(Suggestions.parse($0.answer))) }
-        let prompt = PromptBuilder().prompt(facts: facts, history: history, question: question)
-        return Draft(node: node, provider: provider, question: question, prompt: prompt,
+        return Draft(node: node, provider: provider, question: question, prompt: prompt(history),
                      lookInside: provider == .claude ? lookInside : nil, scan: scan)
     }
 
@@ -204,6 +211,11 @@ struct Draft: Identifiable, Sendable {
         var turn = Turn(provider: .claude, question: QuickQuestion.safeToDelete.text, answer: answer, isRunning: false)
         turn.suggestions = resolve?(Suggestions.items(Suggestions.parse(answer)), node)
         turns[node] = [turn]
+    }
+
+    /// A fixed question and answer. No CLI is run.
+    func showSample(for node: NodeID, question: String, answer: String) {
+        turns[node] = [Turn(provider: .claude, question: question, answer: answer, isRunning: false)]
     }
 
     /// Names folders of the fixture used for screenshots.

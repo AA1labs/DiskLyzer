@@ -21,7 +21,7 @@ struct AppListPane: View {
     private var controls: some View {
         VStack(spacing: 8) {
             TextField("Search", text: $model.search)
-                .textFieldStyle(.roundedBorder)
+                .appField()
                 .accessibilityLabel("Search applications")
             Picker("Sort by", selection: $model.sort) {
                 ForEach(model.sortChoices, id: \.self) { Text($0.rawValue) }
@@ -78,7 +78,7 @@ private struct AppRow: View {
             }
             .contentShape(Rectangle())
         }
-        .toggleStyle(.checkbox)
+        .toggleStyle(.rowCheckbox)
         .disabled(!app.isRemovable || model.isRemoving)
         .contextMenu {
             Button("Show in Finder") { SystemActions.reveal(app.path) }

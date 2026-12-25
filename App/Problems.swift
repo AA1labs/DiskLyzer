@@ -99,7 +99,7 @@ extension AppModel {
         // Removing an item clears the selection, but its row stays to offer Undo.
         if selection == nil, let expanded = expandedProblem, removal.records[expanded.info.id] != nil { return }
         guard selection != expandedProblem?.info.id else { return }
-        expandedProblem = shownTab == .toFree ? selection.flatMap(expansion) : nil
+        expandedProblem = shownTab == .toFree && !viewMode.isFileList ? selection.flatMap(expansion) : nil
     }
 
     func toggleProblem(_ id: NodeID) {

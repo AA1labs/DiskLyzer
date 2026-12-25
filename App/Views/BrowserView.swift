@@ -22,22 +22,38 @@ struct BrowserView: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     notices
-                    map
-                    MapLegend()
+                    if model.viewMode.isFileList {
+                        fileList.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        map
+                        MapLegend()
+                    }
                     TrashBar(model: model)
                     CollectorBar(model: model)
                 }
                 .frame(minWidth: ChatPane.mapMinimumWidth, maxWidth: .infinity)
-                Divider().overlay(Palette.separator)
-                ItemListView(model: model)
-                    .frame(width: ChatPane.listWidth)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                if !model.viewMode.isFileList {
+                    Divider().overlay(Palette.separator)
+                    ItemListView(model: model)
+                        .frame(width: ChatPane.listWidth)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
                 if model.chat.isOpen {
                     ChatResizeHandle(chat: model.chat, total: window.size.width)
                     ChatSidebar(model: model)
                         .frame(width: model.chat.width(fitting: window.size.width))
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var fileList: some View {
+        if !model.isComplete {
+            Text(AppModel.unavailableReason).foregroundStyle(Palette.secondary)
+        } else if model.viewMode == .largeFiles {
+            LargeFilesView(model: model)
+        } else {
+            DuplicatesView(model: model)
         }
     }
 

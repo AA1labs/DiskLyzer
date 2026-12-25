@@ -191,6 +191,17 @@ A screen reached from the start screen, without a scan, and closed to a running 
   password; DiskLyzer has no helper and never raises its own rights. `/Library` items are only shown.
 - Undo restores a whole removal. Command-Z picks the newest removal, from a scan or from this screen.
 
+## Large Files, Duplicates and Quick Clean
+
+- Large Files and Duplicates are views of the folder shown, using the same removal and undo path as the rest.
+  Duplicates verify each group immediately before moving it and always keep one copy.
+- Quick Clean needs no scan. It deletes permanently after one confirmation whose default is Cancel.
+  Safe locations are a fixed list and start ticked.
+- App caches (decided by the owner, replacing "not included") are direct children of `~/Library/Caches`
+  with an identified owner, 10 MB or more. They are Check first, never ticked for the user, and macOS's own
+  and DiskLyzer's caches are left out. A running app, or a helper or variant of one, blocks its cache.
+- Its chat gets only what the list shows, with locations from `~`. Answers cannot remove or tick anything.
+
 ## Code layout
 
 | Module | Responsibility |

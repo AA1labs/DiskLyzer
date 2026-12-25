@@ -95,6 +95,7 @@ struct RootView: View {
             case .start: StartView(model: model)
             case .browser: BrowserView(model: model)
             case .applications: ApplicationsView(model: model)
+            case .quickClean: QuickCleanView(model: model)
             }
         }
         .background(Palette.window)

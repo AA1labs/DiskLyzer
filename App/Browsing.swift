@@ -18,6 +18,7 @@ extension AppModel {
     private func move(to next: Navigation) {
         guard next != navigation else { return }
         navigation = next
+        duplicates.reset()
         expandedProblem = nil
         lookInsideTarget = nil
         askTarget = nil
@@ -82,7 +83,9 @@ extension AppModel {
     }
 
     var canCollectSelected: Bool {
-        screen == .browser && isComplete && !isTyping && collector.stage == .idle && selection != nil
+        guard screen == .browser, isComplete, !isTyping, collector.stage == .idle, let selection,
+              viewMode != .duplicates else { return false }
+        return viewMode != .largeFiles || files.blocked(selection) == nil
     }
 
     func collectSelected() {

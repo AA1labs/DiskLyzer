@@ -56,42 +56,18 @@ struct ReviewSheet: View {
         }
     }
 
-    @ViewBuilder private var confirmPermanent: some View {
-        Label("This cannot be undone", systemImage: "exclamationmark.octagon")
-            .font(.title2)
-            .foregroundStyle(Palette.destructive)
-        Text("Permanently delete \(summary)?").font(.title3.weight(.light))
-        if collector.checkFirstCount > 0 {
-            Label("\(Format.count(collector.checkFirstCount, "item")) marked Check first",
-                  systemImage: Verdict.checkFirst.symbol)
-        }
-        if collector.unrecognisedCount > 0 {
-            Label("\(Format.count(collector.unrecognisedCount, "item")) Not recognised",
-                  systemImage: "questionmark.circle")
-        }
-        HStack {
-            // No shortcut on purpose: Return must never delete. It also sits away from the
-            // button that opened this step.
-            Button(role: .destructive) { remove() } label: {
-                Text("Delete Permanently").foregroundStyle(Palette.destructive)
+    private var confirmPermanent: some View {
+        PermanentConfirm(question: "Permanently delete \(summary)?",
+                         confirm: { Task { await model.confirmRemoval() } }, cancel: { model.collector.back() }) {
+            if collector.checkFirstCount > 0 {
+                Label("\(Format.count(collector.checkFirstCount, "item")) marked Check first",
+                      systemImage: Verdict.checkFirst.symbol)
             }
-            .disabled(!isArmed)
-            Spacer()
-            Button("Cancel", role: .cancel) { model.collector.back() }
-                .buttonStyle(.appProminent)
-                .keyboardShortcut(.defaultAction)
+            if collector.unrecognisedCount > 0 {
+                Label("\(Format.count(collector.unrecognisedCount, "item")) Not recognised",
+                      systemImage: "questionmark.circle")
+            }
         }
-        // Escape cancels too.
-        .background {
-            Button("Cancel") { model.collector.back() }
-                .keyboardShortcut(.cancelAction)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private func remove() {
-        Task { await model.confirmRemoval() }
     }
 }
 

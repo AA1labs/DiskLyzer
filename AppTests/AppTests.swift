@@ -8,9 +8,11 @@ import Testing
 struct Fixture {
     let root: URL
 
-    init() throws {
-        root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("uifixture-test-\(UUID().uuidString)")
+    static let besideTheTests = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+
+    init(in parent: URL = Fixture.besideTheTests) throws {
+        root = parent.appendingPathComponent("uifixture-test-\(UUID().uuidString)")
         try write("project/package.json", bytes: 100)
         try write("project/node_modules/lib/big.bin", bytes: 3_000_000)
         try write("media/movie.bin", bytes: 2_000_000)
