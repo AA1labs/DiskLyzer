@@ -41,15 +41,16 @@ enum Tool: CaseIterable {
         [title, detail, warning, status.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    var symbol: String {
+    /// The drawing in the asset catalog.
+    var icon: String {
         switch self {
-        case .quickClean: "sparkles"
-        case .trash: "trash"
-        case .installers: "arrow.down.circle"
-        case .applications: "square.grid.2x2"
-        case .leftovers: "shippingbox"
-        case .largeFiles: "doc.text.magnifyingglass"
-        case .duplicates: "doc.on.doc"
+        case .quickClean: "Tools/QuickClean"
+        case .trash: "Tools/Trash"
+        case .largeFiles: "Tools/LargeFiles"
+        case .duplicates: "Tools/Duplicates"
+        case .applications: "Tools/Applications"
+        case .leftovers: "Tools/Leftovers"
+        case .installers: "Tools/OldInstallers"
         }
     }
 }

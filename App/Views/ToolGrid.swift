@@ -42,9 +42,8 @@ private struct ToolTile: View {
 
     private func label(line: String, warning: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: tool.symbol).resizable().scaledToFit().fontWeight(.light)
-                .symbolRenderingMode(.monochrome)
-                .frame(width: 34, height: 34, alignment: .leading)
+            Image(tool.icon).resizable().scaledToFit()
+                .frame(width: 40, height: 40, alignment: .leading)
                 .padding(.bottom, 8)
             Text(tool.title).font(.system(size: 19))
             Group {
