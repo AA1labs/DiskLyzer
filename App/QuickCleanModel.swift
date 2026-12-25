@@ -256,6 +256,11 @@ struct QuickCleanOutcome {
         openFolder(URL(fileURLWithPath: home + "/.Trash", isDirectory: true))
     }
 
+    /// After the Trash was emptied.
+    func trashNowHolds(_ bytes: UInt64?) {
+        trash = bytes.map(TrashSize.known) ?? .unknown
+    }
+
     // MARK: Deleting
 
     /// Asks first. Nothing is removed here.

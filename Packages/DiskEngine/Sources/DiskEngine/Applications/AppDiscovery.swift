@@ -20,6 +20,24 @@ public struct AppDiscovery: Sendable {
         for root in roots.applicationFolders {
             try find(in: root, depth: 0, bundles: &bundles, unreadable: &unreadable)
         }
+        return try read(bundles, unreadable: unreadable, measureSizes: measureSizes)
+    }
+
+    /// Apps on other volumes: in their Applications folder, and near the top.
+    func apps(onVolumes volumes: [String]) throws -> InstalledAppScan {
+        var bundles: [String] = []
+        var unreadable: [String] = []
+        for volume in volumes {
+            try find(in: volume + "/Applications", depth: 0, bundles: &bundles, unreadable: &unreadable)
+            // The volume itself and one level of folders in it.
+            try find(in: volume, depth: 3, bundles: &bundles, unreadable: &unreadable)
+        }
+        return try read(Array(Set(bundles)).sorted(), unreadable: unreadable, measureSizes: false)
+    }
+
+    private func read(_ bundles: [String], unreadable: [String],
+                      measureSizes: Bool) throws -> InstalledAppScan {
+        var unreadable = unreadable
         let sizer = measureSizes ? ItemSizer() : nil
         var apps: [InstalledApp] = []
         for bundle in bundles {

@@ -3,6 +3,7 @@ import SwiftUI
 
 /// What moving the ticked apps would take with it, or what the last move did.
 struct AppDetailPane: View {
+    let app: AppModel
     let model: UninstallModel
 
     var body: some View {
@@ -15,7 +16,7 @@ struct AppDetailPane: View {
                 .padding(14)
             }
         } else if let outcome = model.outcome {
-            OutcomeView(model: model, outcome: outcome)
+            OutcomeView(app: app, model: model, outcome: outcome)
         } else {
             Text("Tick apps to see what would be removed with them.")
                 .foregroundStyle(Palette.secondary)
@@ -100,6 +101,7 @@ private struct ItemLine: View {
 }
 
 private struct OutcomeView: View {
+    let app: AppModel
     let model: UninstallModel
     let outcome: UninstallOutcome
 
@@ -109,8 +111,11 @@ private struct OutcomeView: View {
                 Text(outcome.title).font(.title3.weight(.light)).fixedSize(horizontal: false, vertical: true)
                 if !outcome.restored && outcome.apps + outcome.files > 0 {
                     Text("Space is freed when you empty the Trash.").foregroundStyle(Palette.secondary)
-                    Button("Undo") { Task { await model.undo() } }
-                        .disabled(model.lastRemovedAt == nil || model.isRemoving)
+                    HStack(spacing: 8) {
+                        Button("Undo") { Task { await model.undo() } }
+                            .disabled(model.lastRemovedAt == nil || model.isRemoving)
+                        EmptyTrashButton(model: app)
+                    }
                 }
                 if !outcome.problems.isEmpty {
                     Text(outcome.restored ? "Not put back" : "Not moved").fontWeight(.semibold).padding(.top, 6)

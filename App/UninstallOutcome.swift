@@ -63,3 +63,14 @@ struct UninstallOutcome {
             + "(\(Format.bytes(bytes)))."
     }
 }
+
+extension UninstallReport {
+    /// Whether anything of this removal can still be put back.
+    var isStillInTrash: Bool {
+        results.contains { result in
+            guard result.error == nil, let path = result.trashed?.path else { return false }
+            var info = stat()
+            return lstat(path, &info) == 0 || errno != ENOENT
+        }
+    }
+}

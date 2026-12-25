@@ -238,6 +238,13 @@ import Observation
         finishChange()
     }
 
+    /// Drops the removals that the emptied Trash no longer holds.
+    func forgetEmptied() {
+        let newest = batches.last?.at
+        batches.removeAll { !$0.report.isStillInTrash }
+        if batches.last?.at != newest { outcome = nil }
+    }
+
     private func finishChange() {
         isRemoving = false
         changed = .now

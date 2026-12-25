@@ -202,6 +202,21 @@ A screen reached from the start screen, without a scan, and closed to a running 
   and DiskLyzer's caches are left out. A running app, or a helper or variant of one, blocks its cache.
 - Its chat gets only what the list shows, with locations from `~`. Answers cannot remove or tick anything.
 
+## Leftovers, Old Installers and Empty Trash
+
+- Leftovers (`DiskEngine/Leftovers`): direct children of the user's library folders whose name is a reverse-DNS
+  identifier (three parts or more). Excluded when an installed app, part, declared group, plug-in, live launch
+  item or running app has the same, a parent or a child identifier, or Launch Services knows it. Same maker or
+  developer team: may be shared. Apple's and DiskLyzer's identifiers are never listed. Apps in a Trash do not
+  count as installed. Evidence is gathered again before removal.
+- Old Installers (`DiskEngine/Installers`): Downloads and Desktop, three folders deep, not into packages, Git
+  repositories or links. Mounted images (`hdiutil info`) and cloud-only files are skipped.
+- Both share `FoundRemover` (Trash through `Cleaner`, protected and changed-since checks) and the uninstaller's
+  report and undo. In the app they share `SweepModel` and `SweepView`.
+- Empty Trash (decided by the owner): `TrashEmptier` lists `~/.Trash`, and after confirmation deletes exactly
+  those entries one at a time with the cleaner's permanent delete. The contents check is not applied, so that a
+  repository thrown away can go. Links are removed, never followed. The sheet keeps other actions waiting.
+
 ## Code layout
 
 | Module | Responsibility |

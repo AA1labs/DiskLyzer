@@ -53,11 +53,11 @@ struct QuickCleanLine: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
-            fact("Made by", row.guide.madeBy)
-            fact("If you remove it", row.guide.removal)
-            fact("Cost", row.guide.cost)
-            fact("What could be lost", row.guide.loses)
-            fact("Location", DisplayText.escaped(row.location))
+            FactLine(title: "Made by", text: row.guide.madeBy, isMarkdown: true)
+            FactLine(title: "If you remove it", text: row.guide.removal, isMarkdown: true)
+            FactLine(title: "Cost", text: row.guide.cost, isMarkdown: true)
+            FactLine(title: "What could be lost", text: row.guide.loses, isMarkdown: true)
+            FactLine(title: "Location", text: DisplayText.escaped(row.location))
             Text("\(Format.bytes(row.item.bytes)), \(Format.count(row.item.fileCount, "file")), "
                  + "changed \(Format.age(row.item.modified))")
                 .foregroundStyle(Palette.secondary)
@@ -72,13 +72,5 @@ struct QuickCleanLine: View {
         .textSelection(.enabled)
         .padding(.leading, 26)
         .padding(.bottom, 6)
-    }
-
-    private func fact(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.caption).foregroundStyle(Palette.secondary)
-            Text(.init(text)).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

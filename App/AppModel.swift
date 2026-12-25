@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 @Observable @MainActor final class AppModel {
-    enum Screen { case start, browser, applications, quickClean }
+    enum Screen { case start, browser, applications, quickClean, leftovers, installers }
     enum Tab: String, CaseIterable { case toFree = "To free", all = "All folders" }
     enum ViewMode: String, CaseIterable {
         case sunburst = "Sunburst", bars = "Bars", largeFiles = "Large Files", duplicates = "Duplicates"
@@ -66,6 +66,9 @@ import Observation
     let files = LargeFilesModel()
     var duplicates: DuplicatesModel
     var quick: QuickCleanModel
+    var leftovers: SweepModel
+    var installers: SweepModel
+    let trash: TrashModel
     /// The block id under the pointer, shared by the map and the list.
     let hover = HoverState()
     var hovered: String? {
@@ -88,9 +91,13 @@ import Observation
 
     init(ask run: AskFunction? = nil, cleaner: Cleaner = Cleaner(), defaults: UserDefaults = .standard,
          scanFolder: @escaping ScanFunction = { DiskScanner().scan(root: $0, control: $1) },
-         uninstall: UninstallModel? = nil, quick: QuickCleanModel? = nil, duplicates: DuplicatesModel? = nil) {
+         uninstall: UninstallModel? = nil, quick: QuickCleanModel? = nil, duplicates: DuplicatesModel? = nil,
+         leftovers: SweepModel? = nil, installers: SweepModel? = nil, trash: TrashModel? = nil) {
         self.quick = quick ?? QuickCleanModel()
         self.duplicates = duplicates ?? DuplicatesModel()
+        self.leftovers = leftovers ?? SweepModel(kind: .leftovers)
+        self.installers = installers ?? SweepModel(kind: .installers)
+        self.trash = trash ?? TrashModel()
         self.scanFolder = scanFolder
         self.uninstall = uninstall ?? UninstallModel()
         let client = AssistantClient()
@@ -104,6 +111,8 @@ import Observation
             return self?.base.map { SuggestionList.resolve(items, from: node, in: $0) }
         }
         refreshVolumes()
+        self.trash.isBusyElsewhere = { [weak self] in self?.isMovingItems ?? false }
+        self.trash.emptied = { [weak self] left in self?.trashWasEmptied(left: left) }
     }
 
     func refreshVolumes() { volumes = VolumeInfo.mounted() }
@@ -111,9 +120,12 @@ import Observation
     // MARK: Scanning
 
     /// Node ids belong to one scan, so the tree stays until a removal is over.
-    var isRemoving: Bool {
+    var isRemoving: Bool { isMovingItems || trash.isBusy }
+
+    /// Something is on its way to the Trash or back, or being deleted.
+    var isMovingItems: Bool {
         removal.pending > 0 || collector.stage == .removing || uninstall.isRemoving || quick.isRemoving
-            || duplicates.isMoving
+            || duplicates.isMoving || leftovers.isRemoving || installers.isRemoving
     }
 
     func scan(_ url: URL) {
@@ -276,6 +288,7 @@ import Observation
         ask.cancel()
         duplicates.stop()
         if screen == .quickClean { quick.close() }
+        sweep?.close()
         refreshVolumes()
         screen = .start
         prioritizeCurrent()
@@ -302,6 +315,16 @@ import Observation
         duplicates.stop()
         screen = .quickClean
         quick.open()
+    }
+
+    /// Leftovers and Old Installers need no scan, and wait for a running one.
+    func showSweep(_ kind: SweepModel.Kind) {
+        guard scanning == nil, !isRemoving else { return }
+        ask.cancel()
+        duplicates.stop()
+        let list = kind == .leftovers ? leftovers : installers
+        screen = kind == .leftovers ? .leftovers : .installers
+        list.open()
     }
 
     /// What belongs to the view that was left does not carry over.
@@ -334,6 +357,19 @@ import Observation
         isLayingOut = false
         map = data
         if !keepingHover || !data.layout.blocks.contains(where: { $0.id == hovered }) { hovered = nil }
+    }
+
+    /// No Undo is offered for what is no longer there.
+    private func trashWasEmptied(left: UInt64?) {
+        checkTrash()
+        removal.announced = nil
+        uninstall.forgetEmptied()
+        leftovers.forgetEmptied()
+        installers.forgetEmptied()
+        quick.trashNowHolds(left)
+        refreshVolumes()
+        volume = volume.flatMap { old in volumes.first { $0.url == old.url } }
+        refreshLayout()
     }
 
     #if DEBUG

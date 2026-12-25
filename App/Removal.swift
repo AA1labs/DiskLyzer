@@ -113,7 +113,7 @@ extension AppModel {
     /// `check` runs immediately before the move, and nothing moves if it says no.
     func moveToTrash(_ ids: [NodeID], announce: Bool = false, turn: UUID? = nil,
                      check: @escaping @MainActor () async -> Bool = { true }) async {
-        guard isComplete, collector.stage == .idle, isReady(ids), !batch(ids).items.isEmpty else { return }
+        guard isComplete, collector.stage == .idle, !trash.isBusy, isReady(ids), !batch(ids).items.isEmpty else { return }
         let marked = Set(ids.filter { refusal(for: $0) == nil })
         mark(marked, busy: true)
         await serialised { [self] in
@@ -134,7 +134,7 @@ extension AppModel {
     /// Takes items back out of the Trash, folders before what was inside them.
     func undo(_ ids: [NodeID]) async {
         let wanted = ids.filter { removal.records[$0]?.method == .trash }
-        guard collector.stage != .removing, !wanted.isEmpty, isReady(wanted), let base else { return }
+        guard collector.stage != .removing, !trash.isBusy, !wanted.isEmpty, isReady(wanted), let base else { return }
         let ordered = wanted.sorted { base.ancestors(of: $0).count < base.ancestors(of: $1).count }
         mark(Set(ordered), busy: true)
         await serialised { [self] in
@@ -146,14 +146,17 @@ extension AppModel {
 
     /// Command-Z: the newest move to the Trash that can still be undone, wherever it was made.
     func undoLast() async {
-        guard collector.stage == .idle else { return }
+        guard collector.stage == .idle, !trash.isBusy else { return }
         let scanned = removal.moves.last { $0.contains(where: canUndo) }
-        let scannedAt = scanned?.compactMap { removal.movedAt[$0] }.max()
-        if let uninstalled = uninstall.lastRemovedAt, scannedAt.map({ uninstalled > $0 }) ?? true {
-            await uninstall.undo()
-        } else if let scanned {
-            await undo(scanned)
+        var newest: [(at: ContinuousClock.Instant, undo: @MainActor () async -> Void)] = []
+        if let scanned, let at = scanned.compactMap({ removal.movedAt[$0] }).max() {
+            newest.append((at, { await self.undo(scanned) }))
         }
+        if let at = uninstall.lastRemovedAt { newest.append((at, { await self.uninstall.undo() })) }
+        for list in [leftovers, installers] {
+            if let at = list.lastRemovedAt { newest.append((at, { await list.undo() })) }
+        }
+        await newest.max { $0.at < $1.at }?.undo()
     }
 
     private func restore(_ id: NodeID) async {

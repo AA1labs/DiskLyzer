@@ -3,6 +3,7 @@ import SwiftUI
 /// The one confirmation for deleting for good. Cancel is the default and Return never deletes.
 struct PermanentConfirm<Details: View>: View {
     let question: String
+    var action = "Delete Permanently"
     let confirm: () -> Void
     let cancel: () -> Void
     @ViewBuilder let details: Details
@@ -28,7 +29,7 @@ struct PermanentConfirm<Details: View>: View {
         HStack {
             // No shortcut on purpose. It also sits away from the button that opened this step.
             Button(role: .destructive, action: confirm) {
-                Text("Delete Permanently").foregroundStyle(Palette.destructive)
+                Text(action).foregroundStyle(Palette.destructive)
             }
             .disabled(!isArmed)
             Spacer()

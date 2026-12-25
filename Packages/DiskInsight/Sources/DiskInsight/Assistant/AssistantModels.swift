@@ -91,6 +91,42 @@ public struct CleanListFacts: Sendable, Encodable {
     }
 }
 
+/// A leftover or an old installer, as the list shows it.
+public struct FoundFacts: Sendable, Encodable {
+    let name, kind, location: String
+    let bytes: UInt64
+    let files: Int
+    let modified, created: Date?
+    let labels: [String]
+    let ticked: Bool
+
+    public init(name: String, kind: String, location: String, bytes: UInt64, files: Int, modified: Date?,
+                created: Date?, labels: [String], ticked: Bool) {
+        self.name = name
+        self.kind = kind
+        self.location = location
+        self.bytes = bytes
+        self.files = files
+        self.modified = modified
+        self.created = created
+        self.labels = labels
+        self.ticked = ticked
+    }
+}
+
+public struct FoundListFacts: Sendable, Encodable {
+    let items: [FoundFacts]
+    let notListed: Int
+    let notListedBytes: UInt64
+
+    public init(_ all: [FoundFacts]) {
+        let sorted = all.sorted { $0.bytes > $1.bytes }
+        items = Array(sorted.prefix(CleanListFacts.limit))
+        notListed = sorted.count - items.count
+        notListedBytes = sorted.dropFirst(CleanListFacts.limit).reduce(0) { $0 + $1.bytes }
+    }
+}
+
 public struct Exchange: Sendable {
     let question: String
     let answer: String

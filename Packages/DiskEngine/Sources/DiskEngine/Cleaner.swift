@@ -31,9 +31,10 @@ public enum RestoreError: Error, LocalizedError, Equatable {
     }
 }
 
-struct RemovalFailure: Error {
+struct RemovalFailure: LocalizedError {
     let message: String
     var isPartial = false
+    var errorDescription: String? { message }
 }
 
 public struct Cleaner: Sendable {
@@ -155,23 +156,36 @@ public struct Cleaner: Sendable {
     /// Takes the item out of reach under a hidden name, checks that it is still the right one,
     /// then deletes it. Neither links nor other mounted volumes are entered.
     private func delete(_ item: CollectedItem) throws {
-        let parent = (item.path as NSString).deletingLastPathComponent
+        // Nothing new can arrive through the old path once it is staged.
+        try stageAndRemove(item.path, identity: item.identity) { try ContentsCheck.unchanged(item, at: $0) }
+    }
+
+    /// Deletes something the user has already put in the Trash and confirmed. Unlike `remove`, what
+    /// it holds is not looked through: a repository there was thrown away on purpose. Only for
+    /// emptying the Trash.
+    func discard(_ path: String, identity: FileIdentity) throws {
+        try verify(path, is: identity)
+        try stageAndRemove(path, identity: identity) { _ in }
+    }
+
+    private func stageAndRemove(_ path: String, identity: FileIdentity,
+                                check: (String) throws -> Void) throws {
+        let parent = (path as NSString).deletingLastPathComponent
         let staged = (parent as NSString).appendingPathComponent(".disklyzer-delete-\(UUID().uuidString)")
-        guard renamex_np(item.path, staged, UInt32(RENAME_EXCL)) == 0 else {
+        guard renamex_np(path, staged, UInt32(RENAME_EXCL)) == 0 else {
             throw RemovalFailure(message: "Cannot delete it: \(reason())")
         }
         do {
-            try verifyObject(staged, is: item.identity)
-            // Nothing new can arrive through the old path now.
-            try ContentsCheck.unchanged(item, at: staged)
+            try verifyObject(staged, is: identity)
+            try check(staged)
         } catch let failure as RemovalFailure {
-            throw RemovalFailure(message: failure.message + restore(staged, to: item.path))
+            throw RemovalFailure(message: failure.message + restore(staged, to: path))
         }
         var removedSome: Int32 = 0
         let code = dl_remove_tree(staged, &removedSome)
         guard code != 0 else { return }
         let message = "Cannot delete it: \(String(cString: strerror(code)))"
-        throw RemovalFailure(message: message + restore(staged, to: item.path), isPartial: removedSome != 0)
+        throw RemovalFailure(message: message + restore(staged, to: path), isPartial: removedSome != 0)
     }
 
     /// Gives a staged item its name back. Returns what to add to the error if that fails.

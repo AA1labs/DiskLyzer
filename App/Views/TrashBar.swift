@@ -22,6 +22,7 @@ struct TrashBar: View {
                 Spacer()
                 Button("Undo") { Task { await model.undo(ids) } }
                     .disabled(!ids.contains(where: model.canUndo))
+                EmptyTrashButton(model: model)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)

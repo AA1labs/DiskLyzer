@@ -15,7 +15,7 @@ struct ApplicationsView: View {
                 Divider().overlay(Palette.separator)
                 VStack(spacing: 0) {
                     notice
-                    AppDetailPane(model: uninstall)
+                    AppDetailPane(app: model, model: uninstall)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     UninstallFooter(model: uninstall)
                 }

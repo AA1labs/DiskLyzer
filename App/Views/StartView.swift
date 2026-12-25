@@ -21,8 +21,7 @@ struct StartView: View {
                     .disabled(model.scanning != nil)
                     Spacer()
                 }
-                applications
-                quickClean
+                tools
                 if !hasFullAccess { accessNotice }
             }
             .frame(maxWidth: 680)
@@ -60,49 +59,26 @@ struct StartView: View {
         }
     }
 
-    private var applications: some View {
+    /// The tools that need no scan, two to a row.
+    private var tools: some View {
         VStack(spacing: 0) {
             Divider().overlay(Palette.separator)
-            HStack(spacing: 14) {
-                Image(systemName: "square.grid.2x2").font(.system(size: 26, weight: .light))
-                    .frame(width: 32).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Applications").font(.title3.weight(.light))
-                    Text("Uninstall apps and their files").foregroundStyle(Palette.secondary)
-                }
-                Spacer()
-                Button("Open") { model.showApplications() }
-                    .accessibilityLabel("Open Applications")
-                    .disabled(model.scanning != nil)
+            HStack(spacing: 24) {
+                ToolCell(symbol: "square.grid.2x2", title: "Applications",
+                         text: "Uninstall apps and their files") { model.showApplications() }
+                ToolCell(symbol: "sparkles", title: "Quick Clean", text: "Free space fast",
+                         warning: model.isLowOnSpace ? "This disk is almost full" : nil) { model.showQuickClean() }
             }
-            .padding(.vertical, 12)
+            Divider().overlay(Palette.separator)
+            HStack(spacing: 24) {
+                ToolCell(symbol: "shippingbox", title: "Leftovers",
+                         text: "Files of apps that are gone") { model.showSweep(.leftovers) }
+                ToolCell(symbol: "arrow.down.circle", title: "Old Installers",
+                         text: "Disk images and packages") { model.showSweep(.installers) }
+            }
             Divider().overlay(Palette.separator)
         }
-    }
-
-    private var quickClean: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                Image(systemName: "sparkles").font(.system(size: 26, weight: .light))
-                    .frame(width: 32).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Quick Clean").font(.title3.weight(.light))
-                    Text("Free space fast without a full scan").foregroundStyle(Palette.secondary)
-                    if model.isLowOnSpace {
-                        Label("This disk is almost full", systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(Palette.checkFirst)
-                    }
-                }
-                Spacer()
-                Button("Open") { model.showQuickClean() }
-                    .buttonStyle(AppButtonStyle(isProminent: model.isLowOnSpace))
-                    .accessibilityLabel("Open Quick Clean")
-                    .disabled(model.scanning != nil)
-            }
-            .padding(.vertical, 12)
-            Divider().overlay(Palette.separator)
-        }
-        .padding(.top, -18)
+        .disabled(model.scanning != nil)
     }
 
     private var accessNotice: some View {
@@ -115,6 +91,36 @@ struct StartView: View {
             Button("Open Full Disk Access Settings") { SystemActions.openFullDiskAccessSettings() }
                 .buttonStyle(LinkStyle())
         }
+    }
+}
+
+private struct ToolCell: View {
+    let symbol: String
+    let title: String
+    let text: String
+    var warning: String?
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 24, weight: .light))
+                .frame(width: 30).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.title3.weight(.light))
+                Text(text).font(.callout).foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let warning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(Palette.checkFirst)
+                }
+            }
+            Spacer(minLength: 4)
+            Button("Open", action: open)
+                .buttonStyle(AppButtonStyle(isProminent: warning != nil))
+                .accessibilityLabel("Open \(title)")
+        }
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
     }
 }
 

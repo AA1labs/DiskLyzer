@@ -68,10 +68,11 @@ struct QuickCleanList: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Trash: \(trashSize)").monospacedDigit()
-                    Text("DiskLyzer does not empty it.").font(.caption).foregroundStyle(Palette.secondary)
+                    Text(EmptyTrashSheet.otherDrives).font(.caption).foregroundStyle(Palette.secondary)
                 }
                 Spacer()
                 Button("Open Trash") { quick.openTrash() }
+                EmptyTrashButton(model: model)
             }
         }
         .padding(.top, 12)

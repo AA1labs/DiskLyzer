@@ -81,6 +81,33 @@ Tick one or more to see the files that belong to them.
   Putting it back may need **Put Back** in Finder.
 - **Undo**, or Command-Z, puts the whole removal back until you empty the Trash or quit the app.
 
+## Leftovers and Old Installers
+
+Both open from the start screen and need no scan. Nothing is ticked at first, everything is **Check first**,
+and **Move to Trash** has one **Undo** for the batch.
+
+- **Leftovers** lists files in `~/Library` that are named after an app identifier (such as
+  `com.example.app`) for which no app is found: in the Applications folders, on mounted drives, by Launch
+  Services, by Spotlight, among plug-ins, background items and running apps. Parts of installed apps are left
+  out. Files of the same maker or developer team as an installed app are listed under **Check first: may be
+  shared** and are ticked one at a time. Apple's files and plain names such as `Slack` are never listed. An
+  app on a drive that is not connected can look deleted.
+- Each leftover is checked again just before it moves. It stays if its app is now installed or running, or if
+  it changed since it was found.
+- **Old Installers** lists `.dmg`, `.pkg`, `.mpkg`, `.xip`, `.iso` and `.ipsw` files in Downloads and Desktop.
+  Mounted images and files that are only in iCloud are left out. "App is already installed" is a match on the
+  name only. A disk image may hold personal files.
+- **Ask Claude** or **Codex** about all items or one. The prompt holds names, locations from `~`, sizes, dates
+  and the app's labels. File names can themselves contain personal details.
+
+## Empty Trash
+
+**Empty Trash...** is beside **Open Trash** in Quick Clean and in the message after a move to the Trash. It
+asks once, then deletes for good what was in the Trash when it asked, including things other apps put there.
+Items that arrive later, locked items and items without permission stay and are listed. Only `~/.Trash` is
+emptied. Trash on other drives and in iCloud is not. It needs Full Disk Access to read the Trash. Afterwards
+there is no Undo for what was deleted.
+
 ## Full Disk Access
 
 Without it some folders cannot be read. They show as hidden space and cannot be removed from the app. Grant it in

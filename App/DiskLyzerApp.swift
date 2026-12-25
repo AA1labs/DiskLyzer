@@ -96,11 +96,16 @@ struct RootView: View {
             case .browser: BrowserView(model: model)
             case .applications: ApplicationsView(model: model)
             case .quickClean: QuickCleanView(model: model)
+            case .leftovers: SweepView(model: model, list: model.leftovers)
+            case .installers: SweepView(model: model, list: model.installers)
             }
         }
         .background(Palette.window)
         .appLook()
         .sheet(isPresented: $model.collector.isReviewing) { ReviewSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.trash.stage != .idle }, set: { if !$0 { model.trash.cancel() } })) {
+            EmptyTrashSheet(trash: model.trash)
+        }
         .alert("Let Codex read your files?", isPresented: $model.ask.needsCodexConsent) {
             Button("Allow Codex") { model.ask.giveCodexConsent() }
             Button("Cancel", role: .cancel) { model.ask.declineCodexConsent() }

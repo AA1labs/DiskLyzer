@@ -15,6 +15,8 @@ import AppKit
             await model.layoutTask?.value
             if state.hasPrefix("quick") || state.hasPrefix("files") || state.hasPrefix("dup") {
                 await DebugFiles.show(state, in: model)
+            } else if ["left", "inst", "trash"].contains(where: state.hasPrefix) {
+                await DebugSweeps.show(state, in: model)
             } else if state.hasPrefix("apps") {
                 await DebugApps.show(state, in: model)
             } else {

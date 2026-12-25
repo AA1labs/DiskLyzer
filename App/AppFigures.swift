@@ -43,7 +43,8 @@ extension AppModel {
 
     /// Quick Clean deleted something on the scanned disk after the scan.
     var isScanOutOfDate: Bool {
-        guard isComplete, let rootURL, let scannedAt, let removed = quick.removedAt, removed > scannedAt
+        let deleted = [quick.removedAt, trash.removedAt].compactMap { $0 }.max()
+        guard isComplete, let rootURL, let scannedAt, let removed = deleted, removed > scannedAt
         else { return false }
         var scanned = stat(), cleaned = stat()
         return stat(rootURL.path, &scanned) == 0 && stat(quick.home, &cleaned) == 0 && scanned.st_dev == cleaned.st_dev
@@ -51,13 +52,14 @@ extension AppModel {
 
     // MARK: Quitting
 
-    var hasUnfinishedWork: Bool { isRemoving || ask.isRunning }
+    var hasUnfinishedWork: Bool { isMovingItems || trash.isEmptying || ask.isRunning }
 
     /// Lets a removal finish, and stops a question so that no CLI is left running.
     func finishBeforeQuitting() async {
         ask.cancel()
+        trash.stop()
         await stopQuestions()
-        while isRemoving {
+        while isMovingItems || trash.isEmptying {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
