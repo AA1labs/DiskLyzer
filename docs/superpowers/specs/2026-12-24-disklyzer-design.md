@@ -69,8 +69,8 @@ A native Mac app that shows where disk space went in a DaisyDisk-style sunburst,
 
 1. **Start:** mounted volumes with used and free space, plus Choose Folder. If Full Disk Access is missing, explain the effect and link to the setting. Scanning still works without it.
    - Scanning happens here. The disk's row (or a row for the chosen folder) shows size found, item count, the folder being read, an indeterminate progress bar and Cancel. Other scans are disabled meanwhile. A stuck folder adds "Waiting for..." with Skip and Finish.
-   - Under the row, a live list of the root's folders, largest first, with the size so far and finished or still reading. It appears as soon as the root is listed, is sorted again at most once a second and scrolls within a fixed area.
-   - Clicking a folder opens the chart inside it; Open beside Cancel opens it at the root. Left alone, the chart opens by itself when the scan finishes. Cancel or failure returns here and discards what was read. Rescan uses the same row and does not keep the previous result.
+   - Under the row, a live list of the root's folders, largest first, with the size so far and a state: still reading (spinner), finished (tick) or "Waiting" while nothing in it has been read. It appears as soon as the root is listed, is sorted again at most once a second, keeps its order while the pointer is over it and scrolls within a fixed area. Each row is one button with a chevron, hover and pressed states and a spoken label, under the line "Click a folder to explore while scanning".
+   - Clicking a folder opens the chart inside it; Open beside Cancel opens it at the root and is the default button once it can; Escape cancels. Left alone, the chart opens by itself when the scan finishes. Cancel or failure returns here and discards what was read. Rescan uses the same row and does not keep the previous result.
    - Going back here during a scan keeps it running. Someone who opened the chart early is never moved when the scan ends: they stay on the chart, or here with the finished row.
    - Going back here keeps the last finished scan. Its row shows its age, Open and Rescan.
 2. **Map:** dark theme. The centre shows the current folder's size.
@@ -109,7 +109,7 @@ Ported from Leech's `scan.blood` and `disk.blood`:
 - Unreadable folders are counted and reported, never silently ignored.
 - Cancellable. The interface stays responsive during a scan.
 
-Node ids stay the same from the first partial snapshot to the final one. An update is sent as soon as the root is listed, and each names the root's folders that have nothing left to read. Folders are read depth first so that they finish one after another, except that the folder on screen, and what is below it, is read before the rest. Totals do not depend on the order; which of two hard-linked names holds the bytes can, as it already does with parallel workers.
+Node ids stay the same from the first partial snapshot to the final one. An update is sent as soon as the root is listed, and each names the root's folders that have nothing left to read. The root's folders are served in turn, so that each starts at once and grows steadily, and each is read depth first, which keeps the queue small. The folder on screen, and what is below it, is read before the rest. Totals do not depend on the order; which of two hard-linked names holds the bytes can, as it already does with parallel workers.
 
 The tree uses compact mutable storage inside its owner, an intentional exception to the immutable-data rule because it can hold millions of nodes. The interface receives immutable snapshots.
 

@@ -19,9 +19,10 @@ To scan a folder at launch, run the app with `--scan <path>`.
 
 A scan runs on the start screen: the row of the disk or folder shows the size found, the item count, the
 folder being read, **Open** and **Cancel**. Below it the top folders are listed, largest first, with the size
-so far and whether each is finished. Click one to open the chart inside it while the scan goes on, or **Open**
-for the whole scan. The folder on screen is read first. If you do nothing, the chart opens when the scan has
-finished.
+so far and whether each is being read, finished or still waiting. The top folders are read in turn, so each
+shows a size early. Click a row to open the chart inside it while the scan goes on, or **Open** (Return) for
+the whole scan. Escape cancels. The list keeps its order while the pointer is over it. The folder on screen is
+read first. If you do nothing, the chart opens when the scan has finished.
 
 The chart fills in while you look at it, with sizes that may still grow marked "so far". Removing, the Review
 List, Problems flags and asking Claude or Codex are available when the scan finishes. **Cancel** discards what

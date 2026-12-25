@@ -222,10 +222,14 @@ import Observation
 
     var canOpenChart: Bool { live.latest != nil }
 
+    /// Keeps the live list in its order while the pointer is over it.
+    func holdLiveOrder(_ held: Bool) { live = live.holdingOrder(held, now: .now) }
+
     /// Opens the chart before the scan has ended, in `id`.
     func openChart(_ id: NodeID = 0) {
         guard scanning != nil, live.latest?.info(id) != nil else { return }
         live.isOpened = true
+        holdLiveOrder(false)
         takeLatest()
         screen = .browser
         enter(id)

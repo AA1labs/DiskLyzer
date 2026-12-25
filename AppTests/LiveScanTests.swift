@@ -44,6 +44,51 @@ import Testing
 }
 
 @Suite @MainActor struct LiveScanTests {
+    @Test func eachRowSaysWhetherItIsWaitingReadingOrFinished() {
+        let waiting = LiveFolder(id: 1, name: "a", bytes: 0, isFinished: false)
+        let reading = LiveFolder(id: 2, name: "b", bytes: 2000, isFinished: false)
+        let finished = LiveFolder(id: 3, name: "c", bytes: 2000, isFinished: true)
+        let empty = LiveFolder(id: 4, name: "d", bytes: 0, isFinished: true)
+        #expect([waiting, reading, finished, empty].map(\.state) == [.waiting, .reading, .finished, .finished])
+        #expect(waiting.sizeText == "Waiting" && reading.sizeText == Format.bytes(2000) + " so far")
+        #expect(finished.sizeText == Format.bytes(2000) && empty.sizeText == Format.bytes(0))
+        #expect(waiting.spokenLabel == "a, waiting")
+        #expect(reading.spokenLabel == "b, \(Format.bytes(2000)) so far, still reading")
+        #expect(finished.spokenLabel == "c, \(Format.bytes(2000)), finished")
+    }
+
+    @Test func theOrderIsHeldWhileThePointerIsOverTheList() async throws {
+        let live = try await Live()
+        defer { live.fixture.remove() }
+        live.model.liveSortInterval = .zero
+        try await live.send()
+        live.model.holdLiveOrder(true)
+        let grown = try await live.grown()
+        try await live.send(grown)
+        #expect(live.model.liveFolders.map(\.name) == ["project", "media", "repo"])
+        #expect(live.model.liveFolders[1].bytes > live.model.liveFolders[0].bytes)
+        // Leaving sorts at once, without waiting for the next update.
+        live.model.liveSortInterval = .seconds(3600)
+        live.model.holdLiveOrder(false)
+        #expect(live.model.liveFolders.map(\.name) == ["media", "project", "repo"])
+    }
+
+    @Test func clickingARowOpensThatFolderReadsItFirstAndLetsTheOrderGo() async throws {
+        let live = try await Live()
+        defer { live.fixture.remove() }
+        live.model.liveSortInterval = .zero
+        try await live.send()
+        live.model.holdLiveOrder(true)
+        let row = try #require(live.model.liveFolders.last)
+        live.model.openChart(row.id)
+        #expect(live.model.screen == .browser && live.model.navigation.current == row.id)
+        #expect(live.fake.control?.priority == row.id)
+        // The list is gone, so nothing will say that the pointer has left it.
+        live.model.showStart()
+        try await live.send(try await live.grown())
+        #expect(live.model.liveFolders.first?.name == "media")
+    }
+
     @Test func theRootFoldersAreListedLargestFirstWithTheirState() async throws {
         let live = try await Live()
         defer { live.fixture.remove() }

@@ -7,46 +7,79 @@ struct LiveFolderList: View {
 
     var body: some View {
         let folders = model.liveFolders
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(folders) { row($0) }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Click a folder to explore while scanning")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.leading, 8)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(folders) { LiveFolderRow(model: model, folder: $0) }
+                }
+                .animation(reduceMotion ? nil : .default, value: folders.map(\.id))
             }
-            .animation(reduceMotion ? nil : .default, value: folders.map(\.id))
+            // The height does not depend on how many folders there are, so the page does not jump.
+            .frame(minHeight: 66, maxHeight: 220)
+            .onHover { model.holdLiveOrder($0) }
+            .onDisappear { model.holdLiveOrder(false) }
         }
-        // The height does not depend on how many folders there are, so the page does not jump.
-        .frame(minHeight: 66, maxHeight: 220)
-        .padding(.leading, 44)
+        .padding(.leading, 36)
         .padding(.bottom, 6)
     }
+}
 
-    private func row(_ folder: LiveFolder) -> some View {
-        let name = DisplayText.escaped(folder.name)
-        let size = folder.isFinished ? Format.bytes(folder.bytes)
-            : folder.bytes == 0 ? "Waiting" : Format.bytes(folder.bytes) + " so far"
-        return Button { model.openChart(folder.id) } label: {
+private struct LiveFolderRow: View {
+    let model: AppModel
+    let folder: LiveFolder
+
+    var body: some View {
+        Button { model.openChart(folder.id) } label: {
             HStack(spacing: 8) {
-                Text(name).lineLimit(1).truncationMode(.middle)
+                Text(DisplayText.escaped(folder.name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(size).monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                state(folder.isFinished).frame(width: 16, height: 16)
+                Text(folder.sizeText).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                state.frame(width: 16, height: 16)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
             }
-            .frame(height: 22)
-            .padding(.trailing, 12)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(name), \(size), \(folder.isFinished ? "finished" : "still reading")")
+        .accessibilityLabel(folder.spokenLabel)
         .accessibilityHint("Opens the chart inside this folder")
         .accessibilityAction { model.openChart(folder.id) }
     }
 
-    @ViewBuilder private func state(_ isFinished: Bool) -> some View {
-        if isFinished {
-            Image(systemName: "checkmark").foregroundStyle(.secondary).help("Finished")
-        } else {
-            ProgressView().controlSize(.mini).help("Still reading")
+    @ViewBuilder private var state: some View {
+        switch folder.state {
+        case .finished: Image(systemName: "checkmark").foregroundStyle(.secondary).help("Finished")
+        case .reading: ProgressView().controlSize(.mini).help("Still reading")
+        case .waiting: Color.clear
+        }
+    }
+}
+
+/// A whole row that can be clicked, lit under the pointer and darker while pressed.
+private struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+        @State private var isPointerOver = false
+
+        var body: some View {
+            configuration.label
+                .frame(height: 22)
+                .padding(.horizontal, 8)
+                .background(background, in: RoundedRectangle(cornerRadius: 4))
+                .contentShape(Rectangle())
+                .onHover { isPointerOver = $0 }
+        }
+
+        private var background: Color {
+            if configuration.isPressed { return Palette.code }
+            return isPointerOver ? Palette.bubble : .clear
         }
     }
 }

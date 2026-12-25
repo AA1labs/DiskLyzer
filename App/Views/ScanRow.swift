@@ -6,7 +6,7 @@ struct ScanRow: View {
     let progress: AppModel.ScanProgress
     let name: String
     let symbol: String
-    @FocusState private var isCancelFocused: Bool
+    @FocusState private var isOpenFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -14,18 +14,20 @@ struct ScanRow: View {
                 Image(systemName: symbol).font(.system(size: 30, weight: .light)).accessibilityHidden(true)
                 figures
                 Button("Open") { model.openChart() }
+                    .keyboardShortcut(.defaultAction)
+                    .focused($isOpenFocused)
                     .disabled(!model.canOpenChart)
                     .accessibilityLabel("Open the chart of \(name) while it is scanned")
                     .help("Open the chart while the scan goes on")
                 Button("Cancel") { model.cancelScan() }
                     .keyboardShortcut(.cancelAction)
-                    .focused($isCancelFocused)
                     .accessibilityLabel("Cancel scan of \(name)")
             }
             if let path = model.waitingOn { WaitingNotice(model: model, path: path) }
         }
         .padding(.vertical, 12)
-        .onAppear { isCancelFocused = true }
+        // The keyboard goes to Open, not to Cancel, as soon as the chart can be opened.
+        .onChange(of: model.canOpenChart, initial: true) { _, canOpen in isOpenFocused = canOpen }
     }
 
     private var figures: some View {

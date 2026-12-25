@@ -7,6 +7,28 @@ struct LiveFolder: Identifiable, Equatable, Sendable {
     let name: String
     let bytes: UInt64
     let isFinished: Bool
+
+    enum State { case waiting, reading, finished }
+
+    /// Nothing is known of an unfinished folder until something in it has been read.
+    var state: State { isFinished ? .finished : bytes == 0 ? .waiting : .reading }
+
+    var sizeText: String {
+        switch state {
+        case .waiting: "Waiting"
+        case .reading: Format.bytes(bytes) + " so far"
+        case .finished: Format.bytes(bytes)
+        }
+    }
+
+    var spokenLabel: String {
+        let status = switch state {
+        case .waiting: "waiting"
+        case .reading: "\(sizeText), still reading"
+        case .finished: "\(sizeText), finished"
+        }
+        return "\(DisplayText.escaped(name)), \(status)"
+    }
 }
 
 /// The newest picture of a running scan, which the screens take from at their own pace.
@@ -20,8 +42,10 @@ struct LiveScan {
     var shownAt: ContinuousClock.Instant?
     /// True once the user has opened the chart, who then decides where to be when the scan ends.
     var isOpened = false
+    /// True while the pointer is over the list, so that no row moves from under it.
+    private var isHeld = false
 
-    /// Sizes and states follow every update. The order changes only every `sortEvery`.
+    /// Sizes and states follow every update. The order changes only every `sortEvery`, and not while held.
     func taking(_ snapshot: DiskSnapshot, finished: Set<NodeID>, sortEvery: Duration,
                 now: ContinuousClock.Instant) -> LiveScan {
         var next = self
@@ -30,7 +54,7 @@ struct LiveScan {
         let found = snapshot.children(of: 0).filter { $0.kind == .folder }.map {
             LiveFolder(id: $0.id, name: $0.name, bytes: $0.bytes, isFinished: finished.contains($0.id))
         }
-        if sortedAt.map({ now - $0 >= sortEvery }) ?? true {
+        if !isHeld && sortedAt.map({ now - $0 >= sortEvery }) ?? true {
             next.folders = found
             // Before any size is known the order means nothing, so the next update sorts again.
             next.sortedAt = found.contains { $0.bytes > 0 } ? now : nil
@@ -38,6 +62,14 @@ struct LiveScan {
             next.folders = Self.keepingOrder(of: folders, for: found)
         }
         return next
+    }
+
+    /// Letting go sorts at once.
+    func holdingOrder(_ held: Bool, now: ContinuousClock.Instant) -> LiveScan {
+        var next = self
+        next.isHeld = held
+        guard !held, isHeld, let latest else { return next }
+        return next.taking(latest, finished: finished, sortEvery: .zero, now: now)
     }
 
     /// `found` in the order of `old`, with those that are new at the end.
