@@ -11,7 +11,7 @@ private final class Sent: Sendable {
     var all: [(Provider, String, URL?)] { store.withLock { $0 } }
 
     func ask(_ answer: String = "Verdict: Safe\n\nBody", finishing: Bool = true) -> AskFunction {
-        { provider, prompt, folder in
+        { provider, prompt, folder, _ in
             self.store.withLock { $0.append((provider, prompt, folder)) }
             return AsyncThrowingStream { continuation in
                 continuation.yield(.text(answer))

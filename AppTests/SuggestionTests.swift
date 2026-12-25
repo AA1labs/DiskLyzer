@@ -26,7 +26,7 @@ private func fakeTrash(_ fixture: Fixture) -> Cleaner {
     _ fixture: Fixture, _ paths: [String] = suggested, prompts: Prompts = Prompts(), cleaner: Cleaner? = nil
 ) async -> AppModel {
     let text = "Verdict: Safe\n\nRemove these.\n" + paths.map { "[[remove: \($0)]]" }.joined(separator: "\n")
-    let run: AskFunction = { _, prompt, _ in
+    let run: AskFunction = { _, prompt, _, _ in
         prompts.sent.append(prompt)
         return AsyncThrowingStream { continuation in
             continuation.yield(.text(text))

@@ -158,7 +158,7 @@ Leech's name and marker rules are ported, including its protection for Git check
 
 ## Ask Claude or Codex
 
-- Runs only when the user presses Ask. A provider picker remembers the last choice.
+- Runs only when the user presses Ask. One menu picks provider and model, remembered per provider. Default passes no model argument. Claude offers the CLI's aliases (fable, opus, sonnet, haiku). Codex offers the listed slugs in `~/.codex/models_cache.json`, read best effort as outside data (1 MB cap, plain names only). No other file of that folder is read.
 - Quick questions: What is this? Safe to delete? What uses it? How do I get it back? A text field takes free questions and follow-ups.
 - The prompt contains the path, size, dates, local verdict and reason, the largest children by name and size, and up to 20 flagged folders inside it with their relative path, size, category and local verdict. The chat is about the picked row, or the open folder, and the user can edit the quick questions.
 - Answers stream in and can be cancelled. An answer opens with Safe, Check first, Keep or Unsure, labelled as AI opinion. It never changes the local verdict or the Review List.
@@ -200,6 +200,9 @@ running scan takes the place of the disk block. Only one button on the screen is
   only for ejectable or removable disks off the startup device, is never forced, is disabled during a scan,
   removal, Trash emptying or question, and closes the scan of what left. The list follows mounts, unmounts and
   renames.
+- While a disk is ejected, its row and those of the volumes leaving with it say "Ejecting..." and offer nothing.
+  After success they are dropped even if macOS still lists them at that moment; a later mount shows them again.
+  After a failure they return to normal.
 - Out of scope: scanning as administrator and cloud scanning.
 - Statuses come only from checks the user has run since launch. Showing the screen starts no check and reads
   neither the Trash nor other apps' folders.

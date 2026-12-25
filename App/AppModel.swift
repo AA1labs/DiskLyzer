@@ -114,7 +114,7 @@ import Observation
         self.scanFolder = scanFolder
         self.uninstall = uninstall ?? UninstallModel()
         let client = AssistantClient()
-        ask = AskModel(run: run ?? { client.ask($0, prompt: $1, lookInside: $2) }, defaults: defaults)
+        ask = AskModel(run: run ?? { client.ask($0, prompt: $1, lookInside: $2, model: $3) }, defaults: defaults)
         stopQuestions = { await client.waitUntilStopped() }
         collector = CollectorModel(cleaner: cleaner)
         chat = ChatPane(defaults: defaults)
@@ -130,7 +130,10 @@ import Observation
         loadRememberedScan()
     }
 
-    func refreshVolumes() { volumes = volumeSource() }
+    /// `gone` leaves out what was just ejected, should macOS still list it.
+    func refreshVolumes(dropping gone: Set<URL> = []) {
+        volumes = disks.shown(volumeSource()).filter { !gone.contains($0.url) }
+    }
 
     // MARK: Scanning
 

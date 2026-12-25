@@ -18,7 +18,9 @@ public struct AssistantClient: Sendable {
     }
 
     /// Cancelling the task that reads the stream stops the CLI.
-    public func ask(_ provider: Provider, prompt: String, lookInside: URL?) -> AsyncThrowingStream<AnswerEvent, Error> {
+    /// With no model, the CLI uses the one it is set to use.
+    public func ask(_ provider: Provider, prompt: String, lookInside: URL?,
+                    model: String? = nil) -> AsyncThrowingStream<AnswerEvent, Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: AnswerEvent.self, throwing: Error.self)
         guard let executable = locate(provider) else {
             continuation.finish(throwing: AssistantError.notInstalled(provider))
@@ -27,8 +29,8 @@ public struct AssistantClient: Sendable {
         let cancel = CancelFlag()
         continuation.onTermination = { _ in cancel.set() }
         let request = Request(provider: provider, executable: executable, prompt: prompt,
-                              arguments: Self.arguments(for: provider, lookInside: lookInside),
-                              path: locator.childPath(for: executable))
+                              arguments: Self.arguments(for: provider, lookInside: lookInside, model: model),
+                              path: locator.childPath(for: executable), choseModel: model != nil)
         let timeout = idleTimeout
         let running = running
         running.add(1)
@@ -57,14 +59,15 @@ public struct AssistantClient: Sendable {
         CLILocator(home: FileManager.default.homeDirectoryForCurrentUser.path)
     }
 
-    static func arguments(for provider: Provider, lookInside: URL?) -> [String] {
+    static func arguments(for provider: Provider, lookInside: URL?, model: String? = nil) -> [String] {
+        let chosen = model.flatMap { ModelName.isValid($0) ? $0 : nil }
         if provider == .codex {
             // The empty table replaces the user's MCP servers, which act outside the sandbox.
-            return ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check",
+            return ["exec"] + (chosen.map { ["-m", $0] } ?? []) + ["--json", "--sandbox", "read-only", "--skip-git-repo-check",
                     "-c", "mcp_servers={}", "-"]
         }
         let tools = lookInside == nil ? "" : "Read,Glob,Grep"
-        let base = ["-p", "--safe-mode", "--restricted", "--strict-mcp-config", "--tools", tools,
+        let base = ["-p"] + (chosen.map { ["--model", $0] } ?? []) + ["--safe-mode", "--restricted", "--strict-mcp-config", "--tools", tools,
                     "--no-session-persistence", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]
         guard let folder = lookInside else { return base }
         return base + ["--allowedTools", tools, "--add-dir", folder.path]
@@ -76,6 +79,7 @@ public struct AssistantClient: Sendable {
         let prompt: String
         let arguments: [String]
         let path: String
+        let choseModel: Bool
     }
 
     private static func run(_ request: Request, idleTimeout: Duration, cancel: CancelFlag,
@@ -104,7 +108,7 @@ public struct AssistantClient: Sendable {
                 answer.record(output)
             }
         }
-        if let error = answer.error(for: outcome, provider: request.provider) { throw error }
+        if let error = answer.error(for: outcome, provider: request.provider, choseModel: request.choseModel) { throw error }
     }
 
     private static func remove(_ folder: URL) {
@@ -131,14 +135,15 @@ public struct AssistantClient: Sendable {
             }
         }
 
-        func error(for outcome: CLIOutcome, provider: Provider) -> Error? {
+        func error(for outcome: CLIOutcome, provider: Provider, choseModel: Bool) -> Error? {
             if outcome.end == .cancelled { return CancellationError() }
             if outcome.end == .timedOut { return AssistantError.timedOut }
-            if let failure { return AssistantError.classify(failure, provider: provider) }
+            if let failure { return AssistantError.classify(failure, provider: provider, choseModel: choseModel) }
             if outcome.end == .exited(0) && completed { return nil }
             let stderr = outcome.errorText.trimmingCharacters(in: .whitespacesAndNewlines)
             let message = warning ?? (stderr.isEmpty ? nil : stderr)
-            return AssistantError.classify(message ?? describe(outcome.end, provider), provider: provider)
+            return AssistantError.classify(message ?? describe(outcome.end, provider), provider: provider,
+                                           choseModel: choseModel)
         }
 
         private func describe(_ end: CLIOutcome.End, _ provider: Provider) -> String {

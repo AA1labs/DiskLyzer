@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import DiskEngine
 import Observation
+import SwiftUI
 
 /// Ejecting a disk, and what became of it.
 @Observable @MainActor final class DiskActions {
@@ -12,8 +13,38 @@ import Observation
     typealias Unmount = @Sendable (URL) async throws -> Void
 
     var unmount: Unmount = { try await DiskActions.system($0) }
+    var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     fileprivate(set) var ejecting: URL?
+    /// The volumes on their way out, and those of them that macOS has already stopped listing.
+    fileprivate(set) var leaving: Set<URL> = []
+    private(set) var departed: Set<URL> = []
     var failure: Failure?
+
+    /// Whether this is, or is inside, a volume on its way out.
+    func isLeaving(_ url: URL) -> Bool {
+        leaving.contains { url.path == $0.path || url.path.hasPrefix($0.path + "/") }
+    }
+
+    func hasDeparted(_ url: URL) -> Bool { departed.contains(url) }
+
+    /// What may be listed: one that left during an eject stays away until the eject has ended.
+    func shown(_ fresh: [VolumeInfo]) -> [VolumeInfo] {
+        guard !leaving.isEmpty else { return fresh }
+        departed.formUnion(leaving.subtracting(fresh.map(\.url)))
+        return fresh.filter { !departed.contains($0.url) }
+    }
+
+    fileprivate func begin(_ volume: URL, leaving urls: Set<URL>) {
+        ejecting = volume
+        leaving = urls
+        failure = nil
+    }
+
+    fileprivate func end() {
+        ejecting = nil
+        leaving = []
+        departed = []
+    }
 
     /// Never forced: a disk in use stays.
     private nonisolated static func system(_ url: URL) async throws {
@@ -43,20 +74,23 @@ extension AppModel {
     func eject(_ volume: VolumeInfo) async {
         guard canEject(volume) else { return }
         let device = volume.traits.device
-        let leaving = volumes.filter { $0.url == volume.url || (device != nil && $0.traits.device == device) }
-            .map(\.url.path)
-        disks.ejecting = volume.url
-        disks.failure = nil
-        defer { disks.ejecting = nil }
+        let going = volumes.filter { $0.url == volume.url || (device != nil && $0.traits.device == device) }
+        let urls = Set(going.map(\.url))
+        let names = going.map(\.name).formatted(.list(type: .and))
+        disks.begin(volume.url, leaving: urls)
+        disks.announce("Ejecting \(names)")
         do {
             try await disks.unmount(volume.url)
         } catch {
+            disks.end()
             disks.failure = .init(name: volume.name, message: error.localizedDescription)
             refreshVolumes()
             return
         }
-        refreshVolumes()
-        closeScan(on: leaving)
+        disks.end()
+        refreshVolumes(dropping: urls)
+        disks.announce("Ejected \(names)")
+        closeScan(on: urls.map(\.path))
     }
 
     private func closeScan(on disks: [String]) {

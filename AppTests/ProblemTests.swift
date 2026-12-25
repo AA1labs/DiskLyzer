@@ -11,7 +11,7 @@ private final class FakeAssistant: Sendable {
     var sent: [(prompt: String, folder: URL?)] { store.withLock { $0 } }
 
     func ask(finishing: Bool) -> AskFunction {
-        { _, prompt, folder in
+        { _, prompt, folder, _ in
             self.store.withLock { $0.append((prompt, folder)) }
             return AsyncThrowingStream { continuation in
                 continuation.yield(.text("Verdict: Safe\n[[remove: .]]"))

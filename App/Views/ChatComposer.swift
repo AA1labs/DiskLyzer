@@ -22,6 +22,7 @@ struct ChatComposer: View {
             }
         }
         .padding(12)
+        .task { await model.ask.refreshCodexModels() }
         .onChange(of: isTyping) { model.isTyping = isTyping }
         .onDisappear { model.isTyping = false }
     }
@@ -80,11 +81,7 @@ struct ChatComposer: View {
     }
 
     @ViewBuilder private var providerOptions: some View {
-        Picker("Provider", selection: $model.ask.provider) {
-            ForEach(Provider.allCases, id: \.self) { Text($0.label) }
-        }
-        .labelsHidden()
-        .fixedSize()
+        ModelMenu(ask: model.ask)
         if model.ask.provider == .claude && subject.canLookInside {
             Toggle("Let it look inside", isOn: $lookInside)
                 .toggleStyle(RowCheckboxStyle(spacing: 6))

@@ -70,7 +70,7 @@ private struct TurnView: View {
         VStack(alignment: .leading, spacing: 8) {
             question
             if let opinion = turn.opinion {
-                Text("AI opinion from \(turn.provider.label): \(Self.title(opinion))")
+                Text("AI opinion from \(turn.choice.label): \(Self.title(opinion))")
                     .font(.caption).foregroundStyle(Palette.secondary)
             }
             let answer = turn.shownAnswer

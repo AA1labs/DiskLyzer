@@ -5,6 +5,7 @@ import SwiftUI
 /// A running scan takes their place.
 struct DiskArea: View {
     @Bindable var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -31,12 +32,15 @@ struct DiskArea: View {
 
     @ViewBuilder private var others: some View {
         let volumes = model.volumes.filter { $0.url != model.startupDisk?.url }
-        let folder = model.finishedRow == nil ? model.finishedScan : nil
+        // A disk that has already left does not come back as a folder.
+        let folder = model.finishedRow == nil ? model.finishedScan.flatMap { model.disks.hasDeparted($0) ? nil : $0 }
+            : nil
         if !volumes.isEmpty || folder != nil {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(volumes) { VolumeLine(model: model, volume: $0) }
                 if let folder { FolderLine(model: model, url: folder) }
             }
+            .animation(reduceMotion ? nil : .default, value: volumes.map(\.url))
         }
     }
 
@@ -99,6 +103,14 @@ private struct VolumeLine: View {
     let volume: VolumeInfo
 
     var body: some View {
+        if model.disks.isLeaving(volume.url) {
+            EjectingLine(symbol: "internaldrive", name: volume.name)
+        } else {
+            line
+        }
+    }
+
+    private var line: some View {
         QuietLine(symbol: "internaldrive", name: volume.name) {
             Text("\(DiskWording.description(total: volume.total, traits: volume.traits)) \u{00B7} ")
                 + Text("\(Format.bytes(volume.free)) free")
@@ -126,7 +138,16 @@ private struct FolderLine: View {
     let url: URL
 
     var body: some View {
-        let name = DisplayText.escaped(url.lastPathComponent)
+        if model.disks.isLeaving(url) {
+            EjectingLine(symbol: "folder", name: name)
+        } else {
+            line
+        }
+    }
+
+    private var name: String { DisplayText.escaped(url.lastPathComponent) }
+
+    private var line: some View {
         QuietLine(symbol: "folder", name: name) {
             Text("\(Format.bytes(model.snapshot?.info(0)?.bytes ?? 0)) folder")
         } bar: {
@@ -137,6 +158,27 @@ private struct FolderLine: View {
             DiskMenu(model: model, url: url, name: name)
         }
         .contextMenu { DiskMenuItems(model: model, url: url) }
+    }
+}
+
+/// A row whose disk is on its way out, with nothing left to press.
+private struct EjectingLine: View {
+    let symbol: String
+    let name: String
+
+    var body: some View {
+        QuietLine(symbol: symbol, name: name) {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini).accessibilityHidden(true)
+                Text("Ejecting...")
+            }
+        } bar: {
+            EmptyView()
+        } trailing: {
+            EmptyView()
+        }
+        .opacity(0.6)
+        .accessibilityElement(children: .combine)
     }
 }
 

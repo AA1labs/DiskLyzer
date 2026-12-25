@@ -147,7 +147,7 @@ final class SweepHome: Sendable {
         let sent = Mutex<[String]>([])
         let store = UserDefaults(suiteName: "disklyzer-sweep-\(UUID().uuidString)")!
         let app = AppModel(
-            ask: { _, prompt, _ in
+            ask: { _, prompt, _, _ in
                 sent.withLock { $0.append(prompt) }
                 return AsyncThrowingStream { $0.finish() }
             }, defaults: store, installers: home.model(.installers))

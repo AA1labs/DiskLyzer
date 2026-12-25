@@ -20,7 +20,8 @@ To scan a folder at launch, run the app with `--scan <path>`.
 The start screen shows what each disk is and how much of it is free, with **Scan disk** and **Choose Folder...**
 for the startup disk. A bar turns amber when under a tenth is free. The **...** button beside a disk, or a
 right-click, has Forget Last Scan, Show in Finder, Get Info and, for ejectable or removable disks, Eject, which is
-never forced and ejects the other volumes on the same device too. Below the
+never forced and ejects the other volumes on the same device too. A disk being ejected says so until it is done,
+then leaves the list. Below the
 disks are the tools as large tiles: Quick Clean, Trash, Large Files, Duplicates, Applications, Leftovers and Old
 Installers. A tile shows what the last check found, and otherwise what it is for. Opening the app checks nothing.
 Large Files and Duplicates need a scan, and offer to start one. The Trash size is dropped after DiskLyzer moves
@@ -149,6 +150,10 @@ the path, sizes, dates, local verdict, largest child names and the flagged folde
 the row picked in the list, or the open folder. **Edit Questions...** changes the questions offered.
 "Let it look inside" (Claude only) also lets it read files in that folder. Codex can read files anywhere on
 this Mac, so the app asks for your consent before the first use.
+
+The menu under the question field picks the provider and the model. Claude offers Fable, Opus, Sonnet and Haiku.
+Codex offers the models listed in `~/.codex/models_cache.json`, the only file of that folder the app reads.
+Default means whatever the CLI is set to use. The choice is remembered for each provider.
 
 When an answer recommends removing something, a row for that folder appears beside the text, with the name,
 size and local verdict from the scan. **Move to Trash** acts at once, under the same checks as the Review List,

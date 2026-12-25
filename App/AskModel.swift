@@ -3,12 +3,14 @@ import DiskInsight
 import Foundation
 import Observation
 
-typealias AskFunction = @Sendable (Provider, String, URL?) -> AsyncThrowingStream<AnswerEvent, Error>
+/// Provider, prompt, folder that may be read and the chosen model, nil for the CLI's own.
+typealias AskFunction = @Sendable (Provider, String, URL?, String?) -> AsyncThrowingStream<AnswerEvent, Error>
 
 /// One question and its answer. The answer is advice: nothing in the app acts on it.
 struct Turn: Identifiable, Sendable {
     let id = UUID()
     let provider: Provider
+    var model: String?
     let question: String
     var answer = ""
     var error: String?
@@ -16,6 +18,7 @@ struct Turn: Identifiable, Sendable {
     /// The folders a finished answer proposed, matched against the scan.
     var suggestions: SuggestionList?
 
+    var choice: ModelChoice { ModelChoice(provider, model) }
     var opinion: AIOpinion? { AIOpinion.parse(answer) }
 
     /// The answer in order, without the verdict line, which is already shown as the AI opinion.
@@ -55,6 +58,7 @@ struct Draft: Identifiable, Sendable {
     let id = UUID()
     let node: NodeID
     let provider: Provider
+    let model: String?
     let question: String
     let prompt: String
     let lookInside: LookInside?
@@ -74,6 +78,10 @@ struct Draft: Identifiable, Sendable {
     var provider: Provider {
         didSet { defaults.set(provider.rawValue, forKey: Self.providerKey) }
     }
+    /// The chosen model of each provider. None means the CLI's own.
+    private(set) var models: [Provider: String]
+    /// What Codex listed when last looked at.
+    private(set) var codexModels: [String] = []
     private(set) var hasCodexConsent: Bool {
         didSet { defaults.set(hasCodexConsent, forKey: Self.consentKey) }
     }
@@ -84,16 +92,60 @@ struct Draft: Identifiable, Sendable {
     private var scan = 0
     private let defaults: UserDefaults
     private let run: AskFunction
+    private let codexSource: @Sendable () -> [String]
     /// Matches proposals against the scan, starting from the item the question was about.
     var resolve: (@MainActor ([Suggestion], NodeID) -> SuggestionList?)?
 
     var isRunning: Bool { turns.values.contains { $0.contains(where: \.isRunning) } }
 
-    init(run: @escaping AskFunction, defaults: UserDefaults) {
+    init(run: @escaping AskFunction, defaults: UserDefaults,
+         codexSource: @escaping @Sendable () -> [String] = AskModel.installedCodexModels) {
         self.run = run
+        self.codexSource = codexSource
+        models = Self.remembered(in: defaults)
         self.defaults = defaults
         provider = defaults.string(forKey: Self.providerKey).flatMap(Provider.init) ?? .claude
         hasCodexConsent = defaults.bool(forKey: Self.consentKey)
+    }
+
+    var choice: ModelChoice { ModelChoice(provider, models[provider]) }
+
+    /// Provider and model together, both remembered.
+    func choose(_ choice: ModelChoice) {
+        var next = models
+        next[choice.provider] = choice.model
+        models = next
+        defaults.set(choice.model, forKey: Self.modelKey(choice.provider))
+        provider = choice.provider
+    }
+
+    /// The default first. A remembered model that is no longer listed stays in the list.
+    func choices(for provider: Provider) -> [ModelChoice] {
+        let listed = provider == .claude ? ModelName.claudeAliases : codexModels
+        let kept = models[provider].map { listed.contains($0) ? [] : [$0] } ?? []
+        return [ModelChoice(provider)] + (listed + kept).map { ModelChoice(provider, $0) }
+    }
+
+    func refreshCodexModels() async {
+        let source = codexSource
+        codexModels = await Task.detached { source() }.value
+    }
+
+    nonisolated static func installedCodexModels() -> [String] {
+        #if DEBUG
+        // Screenshot runs read nothing of the user's.
+        if LaunchOptions.isAutomated() { return ["sample-model", "sample-model-mini"] }
+        #endif
+        return CodexModels.read(CodexModels.file(home: FileManager.default.homeDirectoryForCurrentUser))
+    }
+
+    private static func modelKey(_ provider: Provider) -> String { "askModel.\(provider.rawValue)" }
+
+    private static func remembered(in defaults: UserDefaults) -> [Provider: String] {
+        Dictionary(uniqueKeysWithValues: Provider.allCases.compactMap { provider in
+            defaults.string(forKey: modelKey(provider))
+                .flatMap { ModelName.isValid($0) ? (provider, $0) : nil }
+        })
     }
 
     func draft(_ question: String, facts: FolderFacts, node: NodeID, lookInside: LookInside?,
@@ -110,7 +162,7 @@ struct Draft: Identifiable, Sendable {
             // One provider never sees what another one answered or read.
             .filter { $0.provider == provider && !$0.isRunning && !$0.answer.isEmpty }
             .map { Exchange(question: $0.question, answer: Suggestions.visibleText(Suggestions.parse($0.answer))) }
-        return Draft(node: node, provider: provider, question: question, prompt: prompt(history),
+        return Draft(node: node, provider: provider, model: models[provider], question: question, prompt: prompt(history),
                      lookInside: provider == .claude ? lookInside : nil, scan: scan)
     }
 
@@ -150,7 +202,7 @@ struct Draft: Identifiable, Sendable {
 
     private func start(_ draft: Draft) {
         cancel()
-        var turn = Turn(provider: draft.provider, question: draft.question)
+        var turn = Turn(provider: draft.provider, model: draft.model, question: draft.question)
         let folder = draft.lookInside?.verified()
         if draft.lookInside != nil && folder == nil {
             turn.error = Self.changedFolder
@@ -159,7 +211,7 @@ struct Draft: Identifiable, Sendable {
             return
         }
         turns[draft.node, default: []].append(turn)
-        let stream = run(draft.provider, draft.prompt, folder)
+        let stream = run(draft.provider, draft.prompt, folder, draft.model)
         let (id, node) = (turn.id, draft.node)
         task = Task { [weak self] in
             do {
@@ -209,7 +261,8 @@ struct Draft: Identifiable, Sendable {
     /// A fixed answer for checking the layout without starting a CLI.
     func showSample(for node: NodeID, brief: Bool = false) {
         let answer = brief ? Self.proposals : Self.sample + "\n\n" + Self.proposals
-        var turn = Turn(provider: .claude, question: QuickQuestion.safeToDelete.text, answer: answer, isRunning: false)
+        var turn = Turn(provider: .claude, model: models[.claude], question: QuickQuestion.safeToDelete.text,
+                        answer: answer, isRunning: false)
         turn.suggestions = resolve?(Suggestions.items(Suggestions.parse(answer)), node)
         turns[node] = [turn]
     }

@@ -30,7 +30,7 @@ struct Fixture {
 }
 
 private func answering(_ text: String) -> AskFunction {
-    { _, _, _ in
+    { _, _, _, _ in
         AsyncThrowingStream { continuation in
             continuation.yield(.text(text))
             continuation.yield(.finished)
@@ -147,7 +147,7 @@ private func defaults() -> UserDefaults {
     @Test func failuresKeepPartialAnswers() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let model = await scanned(fixture, ask: { _, _, _ in
+        let model = await scanned(fixture, ask: { _, _, _, _ in
             AsyncThrowingStream { continuation in
                 continuation.yield(.text("part"))
                 continuation.finish(throwing: AssistantError.timedOut)

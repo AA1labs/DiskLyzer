@@ -174,6 +174,7 @@ public enum AnswerEvent: Sendable, Equatable { case text(String), finished }
 
 public enum AssistantError: Error, LocalizedError, Equatable {
     case notInstalled(Provider), signedOut(Provider), usageLimit(Provider), timedOut, failed(String)
+    case modelRefused(Provider)
 
     public var errorDescription: String? {
         switch self {
@@ -187,6 +188,8 @@ public enum AssistantError: Error, LocalizedError, Equatable {
             "The assistant stopped responding. Try asking again."
         case .failed(let message):
             "The assistant failed: \(message)"
+        case .modelRefused(let provider):
+            "\(provider.label) could not use this model. Choose another one."
         }
     }
 
@@ -199,11 +202,17 @@ public enum AssistantError: Error, LocalizedError, Equatable {
         "limit reached", "session limit", "weekly limit",
     ]
 
+    /// Each names the model itself, so that no other error is taken for this one.
+    private static let modelMarkers = [
+        "issue with the selected model", "model_not_found", "model is not supported",
+    ]
+
     /// Turns a CLI's own error text into the matching case.
-    static func classify(_ message: String, provider: Provider) -> AssistantError {
+    static func classify(_ message: String, provider: Provider, choseModel: Bool = false) -> AssistantError {
         let lowered = message.lowercased()
         if signInMarkers.contains(where: lowered.contains) { return .signedOut(provider) }
         if limitMarkers.contains(where: lowered.contains) { return .usageLimit(provider) }
+        if choseModel && modelMarkers.contains(where: lowered.contains) { return .modelRefused(provider) }
         return .failed(String(message.suffix(600)))
     }
 }

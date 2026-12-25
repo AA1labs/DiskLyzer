@@ -11,7 +11,7 @@ private final class FakeCLI: Sendable {
     let folders = Mutex<[URL?]>([])
 
     var ask: AskFunction {
-        { [self] _, prompt, folder in
+        { [self] _, prompt, folder, _ in
             prompts.withLock { $0.append(prompt) }
             folders.withLock { $0.append(folder) }
             return AsyncThrowingStream { continuation in
