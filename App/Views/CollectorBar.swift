@@ -9,7 +9,10 @@ struct CollectorBar: View {
     var body: some View {
         let collector = model.collector
         VStack(alignment: .leading, spacing: 4) {
-            if collector.collection.items.isEmpty {
+            if !model.isComplete {
+                Label("Review List: \(AppModel.unavailableReason)", systemImage: "text.badge.plus")
+                    .foregroundStyle(.secondary)
+            } else if collector.collection.items.isEmpty {
                 Label("Review List is empty", systemImage: "text.badge.plus")
                     .foregroundStyle(isTargeted ? Color.accentColor : Color.secondary)
             } else {
@@ -29,10 +32,11 @@ struct CollectorBar: View {
         .overlay { if isTargeted { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2) } }
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { texts, _ in
-            let ids = texts.compactMap(DragPayload.node)
+            let ids = model.isComplete ? texts.compactMap(DragPayload.node) : []
             ids.forEach(model.collect)
             return !ids.isEmpty
-        } isTargeted: { isTargeted = $0 }
+        } isTargeted: { isTargeted = $0 && model.isComplete }
+        .help(model.isComplete ? "" : AppModel.unavailableReason)
         .task(id: collector.refusal) {
             guard collector.refusal != nil else { return }
             try? await Task.sleep(for: .seconds(6))
@@ -52,7 +56,7 @@ struct CollectorBar: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Clear Review List")
-            Button("Review...") { model.collector.openReview() }
+            Button("Review...") { model.openReview() }
         }
     }
 }

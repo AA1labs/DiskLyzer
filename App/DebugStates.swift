@@ -29,6 +29,7 @@ import AppKit
         switch state {
         case "bars": model.viewMode = .bars
         case "home": model.showStart()
+        case "live-start", "live-chart": model.showSampleLive(chart: state == "live-chart")
         case "deep":
             while let next = model.snapshot?.children(of: model.navigation.current).first(where: { $0.kind == .folder }) {
                 model.enter(next.id)

@@ -13,12 +13,16 @@ struct ScanRow: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 30, weight: .light)).accessibilityHidden(true)
                 figures
+                Button("Open") { model.openChart() }
+                    .disabled(!model.canOpenChart)
+                    .accessibilityLabel("Open the chart of \(name) while it is scanned")
+                    .help("Open the chart while the scan goes on")
                 Button("Cancel") { model.cancelScan() }
                     .keyboardShortcut(.cancelAction)
                     .focused($isCancelFocused)
                     .accessibilityLabel("Cancel scan of \(name)")
             }
-            if let path = model.waitingOn { waiting(path) }
+            if let path = model.waitingOn { WaitingNotice(model: model, path: path) }
         }
         .padding(.vertical, 12)
         .onAppear { isCancelFocused = true }
@@ -41,15 +45,5 @@ struct ScanRow: View {
                 .lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func waiting(_ path: String) -> some View {
-        HStack {
-            Text("Waiting for \(DisplayText.escaped(path)). macOS may be asking for permission.")
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Button("Skip and Finish") { model.skipWaiting() }
-        }
-        .font(.callout)
     }
 }

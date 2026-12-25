@@ -69,7 +69,9 @@ A native Mac app that shows where disk space went in a DaisyDisk-style sunburst,
 
 1. **Start:** mounted volumes with used and free space, plus Choose Folder. If Full Disk Access is missing, explain the effect and link to the setting. Scanning still works without it.
    - Scanning happens here. The disk's row (or a row for the chosen folder) shows size found, item count, the folder being read, an indeterminate progress bar and Cancel. Other scans are disabled meanwhile. A stuck folder adds "Waiting for..." with Skip and Finish.
-   - The chart opens only when the scan has finished. Cancel or failure stays here. Rescan uses the same row and does not keep the previous result.
+   - Under the row, a live list of the root's folders, largest first, with the size so far and finished or still reading. It appears as soon as the root is listed, is sorted again at most once a second and scrolls within a fixed area.
+   - Clicking a folder opens the chart inside it; Open beside Cancel opens it at the root. Left alone, the chart opens by itself when the scan finishes. Cancel or failure returns here and discards what was read. Rescan uses the same row and does not keep the previous result.
+   - Going back here during a scan keeps it running. Someone who opened the chart early is never moved when the scan ends: they stay on the chart, or here with the finished row.
    - Going back here keeps the last finished scan. Its row shows its age, Open and Rescan.
 2. **Map:** dark theme. The centre shows the current folder's size.
    - Click a folder to enter it, click the centre to go up. Back, forward and breadcrumb work.
@@ -87,6 +89,13 @@ A native Mac app that shows where disk space went in a DaisyDisk-style sunburst,
 
 Right-click offers Ask, Add to or Remove from Review List, Reveal in Finder, Open in Terminal and Copy Path. Colour is never the only signal: badges have text, and the list supports the keyboard and VoiceOver.
 
+### Chart during a scan
+
+- It refreshes in place at most twice a second, keeping navigation, selection, hover, scroll position and view mode.
+- A status line shows the size found, Cancel and, for a stuck folder, Skip and Finish.
+- Sizes that may still grow are marked "so far". Only the root's direct folders are known to be finished, so everything below an unfinished one is marked.
+- Until the scan is complete nothing can be removed, collected, reviewed, dragged or sent to Claude or Codex. The controls say "Available when the scan finishes", and the model refuses the actions too. Problems, verdict badges, hidden space and free space appear only when complete.
+
 At volume level the list also shows free space, purgeable space and "hidden space" (used space the scan could not account for).
 
 ## Scanner
@@ -99,6 +108,8 @@ Ported from Leech's `scan.blood` and `disk.blood`:
 - Files of 1 MB or more get their own node; smaller files count towards their folder.
 - Unreadable folders are counted and reported, never silently ignored.
 - Cancellable. The interface stays responsive during a scan.
+
+Node ids stay the same from the first partial snapshot to the final one. An update is sent as soon as the root is listed, and each names the root's folders that have nothing left to read. Folders are read depth first so that they finish one after another, except that the folder on screen, and what is below it, is read before the rest. Totals do not depend on the order; which of two hard-linked names holds the bytes can, as it already does with parallel workers.
 
 The tree uses compact mutable storage inside its owner, an intentional exception to the immutable-data rule because it can hold millions of nodes. The interface receives immutable snapshots.
 

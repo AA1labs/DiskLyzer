@@ -30,7 +30,7 @@ public struct DiskScanner: Sendable {
     public func scan(root: URL, control: ScanControl? = nil) -> AsyncThrowingStream<ScanUpdate, Error> {
         let (workers, protected, hooks) = (workers, protected, hooks)
         return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let session = ScanSession(hooks: hooks)
+            let session = ScanSession(hooks: hooks, control: control ?? ScanControl())
             continuation.onTermination = { _ in session.stop() }
             control?.attach { [weak session] in session?.skipWaiting() }
             let thread = Thread {

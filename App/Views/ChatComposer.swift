@@ -18,6 +18,9 @@ struct ChatComposer: View {
                 sendButton
             }
             options
+            if !model.isComplete {
+                Text(AppModel.unavailableReason).font(.caption).foregroundStyle(.secondary)
+            }
         }
         .padding(12)
         .onChange(of: isTyping) { model.isTyping = isTyping }
@@ -51,6 +54,7 @@ struct ChatComposer: View {
             roundButton("Stop", symbol: "stop.circle.fill") { model.ask.cancel() }
         } else {
             roundButton("Ask", symbol: "arrow.up.circle.fill") { send() }.disabled(trimmed.isEmpty)
+                .availableWhenComplete(model, help: "Ask")
         }
     }
 
@@ -88,7 +92,8 @@ struct ChatComposer: View {
         if model.ask.provider == .claude && info.kind == .folder {
             Toggle("Let it look inside", isOn: $lookInside)
                 .fixedSize()
-                .help("Claude may read and search files in this folder only, and sends what it reads.")
+                .availableWhenComplete(
+                    model, help: "Claude may read and search files in this folder only, and sends what it reads.")
         }
     }
 
@@ -97,7 +102,7 @@ struct ChatComposer: View {
         Button("Show Prompt") { preview = model.draft(current, lookInside: lookInside) }
             .buttonStyle(.borderless)
             .fixedSize()
-            .help("See the exact text before it is sent")
+            .availableWhenComplete(model, help: "See the exact text before it is sent")
     }
 
     private var quickMenu: some View {
@@ -113,7 +118,7 @@ struct ChatComposer: View {
         .fixedSize()
         .disabled(model.ask.isRunning)
         .accessibilityLabel("Quick questions")
-        .help("Quick questions")
+        .availableWhenComplete(model, help: "Quick questions")
     }
 
     private var trimmed: String { model.chat.draftText.trimmingCharacters(in: .whitespacesAndNewlines) }

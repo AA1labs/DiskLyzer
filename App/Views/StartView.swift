@@ -39,6 +39,7 @@ struct StartView: View {
             ForEach(model.volumes) { volume in
                 if let progress = model.scanning, model.scanRow == volume.url {
                     ScanRow(model: model, progress: progress, name: volume.name, symbol: "internaldrive")
+                    LiveFolderList(model: model)
                 } else {
                     VolumeRow(model: model, volume: volume)
                         .disabled(model.scanning != nil)
@@ -48,6 +49,7 @@ struct StartView: View {
             if let progress = model.scanning, model.scanRow == nil {
                 ScanRow(model: model, progress: progress,
                         name: DisplayText.escaped(progress.url.lastPathComponent), symbol: "folder")
+                LiveFolderList(model: model)
                 Divider().overlay(Palette.separator)
             }
             if let folder = model.finishedScan, model.finishedRow == nil {

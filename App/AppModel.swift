@@ -9,22 +9,7 @@ import Observation
     enum ViewMode: String, CaseIterable { case sunburst = "Sunburst", bars = "Bars" }
     typealias ScanFunction = @Sendable (URL, ScanControl) -> AsyncThrowingStream<ScanUpdate, Error>
 
-    /// The live figures of a running scan.
-    struct ScanProgress: Equatable {
-        let url: URL
-        var bytes: UInt64 = 0
-        var items = 0
-        var folder: String?
-
-        func updated(by update: ScanUpdate) -> ScanProgress {
-            let root = update.snapshot.info(0)
-            return ScanProgress(url: url, bytes: root?.bytes ?? 0,
-                                items: (root?.fileCount ?? 0) + (root?.folderCount ?? 0),
-                                folder: update.currentFolder ?? folder)
-        }
-    }
-
-    private(set) var screen = Screen.start
+    var screen = Screen.start
     /// The scan's tree without what has since been removed.
     private(set) var snapshot: DiskSnapshot?
     /// The tree as scanned, from which `snapshot` is derived so that removals can be undone.
@@ -36,17 +21,27 @@ import Observation
     private(set) var scannedAt: Date?
     private(set) var volume: VolumeInfo?
     private(set) var volumes: [VolumeInfo] = []
-    private(set) var navigation = Navigation()
+    var navigation = Navigation()
     private(set) var map = MapData()
     private(set) var scanTask: Task<Void, Never>?
     private(set) var layoutTask: Task<Void, Never>?
-    private(set) var askTarget: NodeID?
+    var askTarget: NodeID?
     /// The item being asked about, as it was, when it has since been removed.
-    private(set) var departedTarget: NodeInfo?
+    var departedTarget: NodeInfo?
     var removal = RemovalLog()
     /// The folder the scan cannot get an answer from, usually because macOS is asking the user.
     private(set) var waitingOn: String?
     private var scanControl = ScanControl()
+    /// The newest picture of a running scan.
+    private var live = LiveScan()
+    /// The root's finished folders in the picture that is shown.
+    private var finishedFolders: Set<NodeID> = []
+    private var isLayingOut = false
+    /// The least time between two chart refreshes, and between two sorts of the live list.
+    var liveRefresh = Duration.milliseconds(500)
+    var liveSortInterval = Duration.seconds(1)
+    /// True once `snapshot` is the whole tree. Until then nothing may be removed or sent.
+    private(set) var isComplete = false
     private var scanNumber = 0
     var tab = Tab.all {
         didSet { if tab != oldValue { expandedProblem = nil } }
@@ -89,7 +84,7 @@ import Observation
     }
 
     var space: VolumeSpace? {
-        guard let volume, let total = snapshot?.info(0)?.bytes else { return nil }
+        guard isComplete, let volume, let total = snapshot?.info(0)?.bytes else { return nil }
         return VolumeSpace(volume: volume, scanned: total)
     }
 
@@ -107,13 +102,11 @@ import Observation
 
     func refreshVolumes() { volumes = VolumeInfo.mounted() }
 
-    var isComplete: Bool { snapshot != nil }
-
     /// The disk whose row shows the scan. Nil when a folder is being scanned.
     var scanRow: URL? { scanning.flatMap { disk(at: $0.url) } }
 
     /// The finished scan that the start screen can open again.
-    var finishedScan: URL? { snapshot == nil || scanning != nil ? nil : rootURL }
+    var finishedScan: URL? { isComplete && scanning == nil ? rootURL : nil }
 
     /// The disk whose row offers the finished scan. Nil when a folder was scanned.
     var finishedRow: URL? { finishedScan.flatMap(disk) }
@@ -133,10 +126,28 @@ import Observation
     func scan(_ url: URL) {
         guard !isRemoving else { return }
         scanTask?.cancel()
-        layoutTask?.cancel()
+        discardResults()
         rootURL = url
+        scanControl = ScanControl()
+        scanNumber += 1
+        refreshVolumes()
+        let path = url.resolvingSymlinksInPath().path
+        volume = volumes.first { $0.url.path == path }
+        screen = .start
+        scanning = ScanProgress(url: url)
+        start(url)
+    }
+
+    /// Forgets the tree and everything that refers to it.
+    private func discardResults() {
+        layoutTask?.cancel()
+        isLayingOut = false
+        live = LiveScan()
+        finishedFolders = []
+        isComplete = false
         snapshot = nil
         base = nil
+        scanning = nil
         scannedAt = nil
         scanError = nil
         navigation = Navigation()
@@ -149,16 +160,8 @@ import Observation
         departedTarget = nil
         removal = RemovalLog(settle: removal.settle)
         waitingOn = nil
-        scanControl = ScanControl()
-        scanNumber += 1
         ask.reset()
         collector.reset()
-        refreshVolumes()
-        let path = url.resolvingSymlinksInPath().path
-        volume = volumes.first { $0.url.path == path }
-        screen = .start
-        scanning = ScanProgress(url: url)
-        start(url)
     }
 
     private func start(_ url: URL) {
@@ -177,16 +180,71 @@ import Observation
 
     private func receive(_ update: ScanUpdate) {
         waitingOn = update.waitingOn
-        guard update.isComplete else {
-            scanning = scanning?.updated(by: update)
-            return
-        }
+        if update.isComplete { complete(update) } else { progress(update) }
+    }
+
+    private func progress(_ update: ScanUpdate) {
+        scanning = scanning?.updated(by: update)
+        let now = ContinuousClock.now
+        live = live.taking(update.snapshot, finished: update.finishedFolders,
+                           sortEvery: liveSortInterval, now: now)
+        // A layout that takes long is left to finish, or none would ever be shown.
+        let isDue = live.shownAt.map { now - $0 >= liveRefresh } ?? true
+        guard screen == .browser, isDue, !isLayingOut else { return }
+        takeLatest()
+        refreshLayout(keepingHover: true)
+    }
+
+    /// Whoever opened the chart early stays where they are.
+    private func complete(_ update: ScanUpdate) {
+        let wasOpened = live.isOpened
+        live = LiveScan()
         scanning = nil
+        isComplete = true
         base = update.snapshot
         snapshot = update.snapshot
         scannedAt = .now
+        if !wasOpened { screen = .browser }
+        refreshLayout(keepingHover: true)
+    }
+
+    /// Makes the newest partial picture the one that is shown.
+    func takeLatest() {
+        guard scanning != nil, let latest = live.latest else { return }
+        snapshot = latest
+        finishedFolders = live.finished
+        live.shownAt = .now
+    }
+
+    // MARK: The chart while scanning
+
+    var liveFolders: [LiveFolder] { live.folders }
+
+    var canOpenChart: Bool { live.latest != nil }
+
+    /// Opens the chart before the scan has ended, in `id`.
+    func openChart(_ id: NodeID = 0) {
+        guard scanning != nil, live.latest?.info(id) != nil else { return }
+        live.isOpened = true
+        takeLatest()
         screen = .browser
+        enter(id)
+        prioritizeCurrent()
         refreshLayout()
+    }
+
+    /// Has the folder on screen read before the rest.
+    func prioritizeCurrent() {
+        guard scanning != nil else { return }
+        let shown = screen == .browser && navigation.current != 0
+        scanControl.prioritize(shown ? navigation.current : nil)
+    }
+
+    /// Whether the figures of `id` may still grow. Only the root's own folders are known to be finished.
+    func isPartial(_ id: NodeID) -> Bool {
+        guard !isComplete, let snapshot else { return false }
+        let trail = snapshot.ancestors(of: id)
+        return trail.count < 2 || !finishedFolders.contains(trail[1])
     }
 
     /// Gives up on folders that do not answer and finishes with what was read.
@@ -194,26 +252,31 @@ import Observation
 
     /// Stops the scan and throws away what it had read.
     func cancelScan() {
+        guard scanning != nil else { return }
         scanTask?.cancel()
-        scanning = nil
-        waitingOn = nil
+        ask.cancel()
+        discardResults()
+        screen = .start
     }
 
     private func fail(_ error: Error) {
-        scanning = nil
-        waitingOn = nil
+        ask.cancel()
+        discardResults()
+        screen = .start
         scanError = error.localizedDescription
     }
 
     func rescan() {
-        if let rootURL, screen == .browser { scan(rootURL) }
+        if let rootURL, isComplete, screen == .browser { scan(rootURL) }
     }
 
+    /// A running scan goes on behind the start screen.
     func showStart() {
-        guard !isRemoving, scanning == nil else { return }
+        guard !isRemoving else { return }
         ask.cancel()
         refreshVolumes()
         screen = .start
+        prioritizeCurrent()
     }
 
     /// Opens the finished scan where it was left, without scanning again.
@@ -230,86 +293,26 @@ import Observation
         uninstall.open()
     }
 
-    // MARK: Navigation
-
-    func enter(_ id: NodeID) {
-        guard snapshot?.info(id)?.kind == .folder else { return }
-        move(to: navigation.entering(id))
-    }
-
-    func goUp() { move(to: navigation.goingUp(parent: snapshot?.info(navigation.current)?.parent)) }
-    func goBack() { move(to: navigation.goingBack()) }
-    func goForward() { move(to: navigation.goingForward()) }
-
-    private func move(to next: Navigation) {
-        guard next != navigation else { return }
-        navigation = next
-        expandedProblem = nil
-        lookInsideTarget = nil
-        askTarget = nil
-        departedTarget = nil
-        hovered = nil
-        selection = nil
-        refreshLayout()
-    }
-
-    func refreshLayout() {
+    /// A refresh of the same folder keeps the pointer on its block.
+    func refreshLayout(keepingHover: Bool = false) {
         layoutTask?.cancel()
         guard let snapshot else { return }
         let node = navigation.current
         let fill = node == 0 ? space?.fill ?? 1 : 1
+        let isFinal = isComplete
+        isLayingOut = true
         layoutTask = Task { [weak self] in
             let data = await Task.detached {
-                MapData(snapshot: snapshot, node: node, fill: fill)
+                MapData(snapshot: snapshot, node: node, fill: fill, isFinal: isFinal)
             }.value
-            if !Task.isCancelled { self?.show(data) }
+            if !Task.isCancelled { self?.show(data, keepingHover: keepingHover) }
         }
     }
 
-    private func show(_ data: MapData) {
+    private func show(_ data: MapData, keepingHover: Bool) {
+        isLayingOut = false
         map = data
-        hovered = nil
-    }
-
-    // MARK: Asking
-
-    func askAbout(_ id: NodeID) {
-        if id != target { lookInsideTarget = nil }
-        askTarget = id == navigation.current ? nil : id
-        departedTarget = nil
-        chat.isOpen = true
-    }
-
-    /// What would be sent about the current target.
-    func draft(_ question: String, lookInside: Bool = false) -> Draft? {
-        guard let snapshot, let facts = Facts.make(target, in: snapshot) else { return nil }
-        let wanted = lookInside && snapshot.info(target)?.kind == .folder
-        let folder = wanted
-            ? LookInside(path: snapshot.path(of: target), identity: snapshot.identity(of: target)) : nil
-        return ask.draft(question, facts: facts, node: target, lookInside: folder)
-    }
-
-    func prompt(for question: String) -> String { draft(question)?.prompt ?? "" }
-
-    func send(_ draft: Draft) { ask.send(draft) }
-
-    func send(_ question: String, lookInside: Bool = false) {
-        draft(question, lookInside: lookInside).map(send)
-    }
-
-    /// Shows an item in the list and map, leaving the conversation where it is.
-    func reveal(_ id: NodeID) {
-        guard let info = snapshot?.info(id) else { return }
-        let asked = target
-        enter(info.parent ?? 0)
-        askTarget = asked == navigation.current ? nil : asked
-        tab = .all
-        guard info.parent != nil else { return }
-        selection = id
-        Task {
-            await layoutTask?.value
-            hovered = "\(id)"
-        }
+        if !keepingHover || !data.layout.blocks.contains(where: { $0.id == hovered }) { hovered = nil }
     }
 
     #if DEBUG
@@ -321,23 +324,20 @@ import Observation
                                     + "Intermediates.noindex/Sample.build/Debug/Objects-normal/arm64")
         waitingOn = waiting ? "/Users/sample/Library/CloudStorage/Drive" : nil
     }
+
+    /// Shows the finished scan as if it were still running, with every other folder unfinished.
+    func showSampleLive(chart: Bool) {
+        guard let tree = snapshot, let url = rootURL, let root = tree.info(0) else { return }
+        let folders = tree.children(of: 0).filter { $0.kind == .folder }
+        let finished = Set(folders.enumerated().filter { $0.offset % 2 == 1 }.map(\.element.id))
+        discardResults()
+        screen = .start
+        scanning = ScanProgress(url: url, bytes: root.bytes, items: root.fileCount + root.folderCount,
+                                folder: url.path + "/" + (folders.first?.name ?? ""))
+        live = live.taking(tree, finished: finished, sortEvery: liveSortInterval, now: .now)
+        if chart { openChart() }
+    }
     #endif
-
-    // MARK: Collecting and removing
-
-    func collect(_ id: NodeID) {
-        guard let snapshot else { return }
-        removal.announced = nil
-        collector.add(id, from: snapshot, scanComplete: isComplete)
-    }
-
-    var canCollectSelected: Bool {
-        screen == .browser && isComplete && !isTyping && collector.stage == .idle && selection != nil
-    }
-
-    func collectSelected() {
-        if canCollectSelected, let selection { collect(selection) }
-    }
 
     // MARK: Quitting
 

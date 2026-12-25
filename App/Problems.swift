@@ -78,7 +78,7 @@ extension AppModel {
 
     /// Asks the chosen assistant about this item. Only the button calls it.
     func analyze(_ id: NodeID) {
-        guard !ask.isRunning, snapshot?.info(id) != nil else { return }
+        guard isComplete, !ask.isRunning, snapshot?.info(id) != nil else { return }
         let inside = target == id && looksInside
         askAbout(id)
         send(Self.analysisQuestion, lookInside: inside)

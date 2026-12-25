@@ -32,7 +32,7 @@ struct BarsView: View {
                 if case .active(let point) = phase { model.hovered = geometry.hit(point, in: model.map.layout)?.id }
             }
             .onTapGesture { point in click(geometry.hit(point, in: model.map.layout), at: point, size) }
-            .onDrag { DragPayload.provider(for: block?.node) } preview: {
+            .onDrag { model.dragProvider(for: block?.node) } preview: {
                 Text(block?.node.flatMap { model.snapshot?.info($0)?.name } ?? "")
             }
             .contextMenu {
@@ -46,7 +46,7 @@ struct BarsView: View {
         for block in model.map.layout.blocks {
             let rect = geometry.rect(for: block).insetBy(dx: 0.5, dy: 0.5)
             guard rect.width > 0 else { continue }
-            let dimmed = model.tab == .problems && !model.map.flagged.contains(block.id)
+            let dimmed = model.tab == .problems && model.isComplete && !model.map.flagged.contains(block.id)
             var layer = context
             layer.opacity = dimmed ? 0.16 : 1
             layer.fill(Path(rect), with: .color(Palette.color(block)))
@@ -57,7 +57,7 @@ struct BarsView: View {
         let root = CGRect(x: 0, y: size.height - rowHeight, width: size.width, height: rowHeight)
         context.fill(Path(root.insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(white: 0.85)))
         if let info = model.map.info {
-            label("\(model.title(of: info))  \(Format.bytes(info.bytes))", in: root, on: context, color: .black)
+            label("\(model.title(of: info))  \(model.sizeText(info))", in: root, on: context, color: .black)
         }
     }
 

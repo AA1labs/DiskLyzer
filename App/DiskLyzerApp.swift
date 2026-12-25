@@ -45,6 +45,7 @@ struct DiskLyzerApp: App {
                 Divider()
                 Button("Disks and Folders") { model.showStart() }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Rescan") { model.rescan() }.keyboardShortcut("r")
+                    .disabled(model.scanning != nil)
             }
         }
         Window("About DiskLyzer", id: "about") {

@@ -5,6 +5,7 @@ import Synchronization
 /// Lets the app act on a running scan.
 public final class ScanControl: Sendable {
     private let skip = Mutex<(@Sendable () -> Void)?>(nil)
+    private let wanted = Mutex<NodeID?>(nil)
 
     public init() {}
 
@@ -14,25 +15,28 @@ public final class ScanControl: Sendable {
         action?()
     }
 
+    /// Reads the folders at or below `id` before the rest. Nil returns to the usual order, and
+    /// an unknown or finished folder changes nothing.
+    public func prioritize(_ id: NodeID?) { wanted.withLock { $0 = id } }
+
+    public var priority: NodeID? { wanted.withLock { $0 } }
+
     func attach(_ action: @escaping @Sendable () -> Void) { skip.withLock { $0 = action } }
 }
 
 /// The work queue and the tree of one scan. Everything mutable is guarded by `lock`.
 final class ScanSession: @unchecked Sendable {
-    private struct Work {
-        let id: NodeID
-        let path: [UInt8]
-    }
-
     private struct PendingListing {
-        let job: Work
+        let job: WorkQueue.Job
         let began: ContinuousClock.Instant
     }
 
     private let lock = NSCondition()
     private let hooks: ScanHooks
     private let clock = ContinuousClock()
-    private var queue: [Work] = []
+    private let control: ScanControl
+    private var queue = WorkQueue()
+    private var isRootListed = false
     private var builder: TreeBuilder?
     /// Folders queued or being listed. The scan is over at zero.
     private var open = 0
@@ -42,8 +46,9 @@ final class ScanSession: @unchecked Sendable {
     private var lastFinished: ContinuousClock.Instant
     private var stopped = false
 
-    init(hooks: ScanHooks) {
+    init(hooks: ScanHooks, control: ScanControl) {
         self.hooks = hooks
+        self.control = control
         lastFinished = clock.now
     }
 
@@ -65,6 +70,8 @@ final class ScanSession: @unchecked Sendable {
         for (ticket, listing) in stuck {
             active[ticket] = nil
             _ = builder?.add(Listing(denied: true), to: listing.job.id)
+            queue.done(listing.job)
+            isRootListed = isRootListed || listing.job.id == 0
             open -= 1
             if open > 0 { startWorker() }
         }
@@ -76,7 +83,7 @@ final class ScanSession: @unchecked Sendable {
     func run(_ start: TreeBuilder, root: String, workers: Int, send: (ScanUpdate) -> Void) {
         lock.lock()
         builder = start
-        queue = [Work(id: 0, path: Array(root.utf8))]
+        queue.push([WorkQueue.Job(id: 0, top: 0, path: Array(root.utf8))])
         open = 1
         lastFinished = clock.now
         lock.unlock()
@@ -106,41 +113,61 @@ final class ScanSession: @unchecked Sendable {
         var interval = hooks.interval
         var last = clock.now
         var reported: String?
+        var sentRoot = false
         lock.lock()
         while open > 0 && !stopped {
             _ = lock.wait(until: Date(timeIntervalSinceNow: 0.02))
             guard open > 0, !stopped else { break }
             let waiting = waitingOn()
-            guard waiting != reported || clock.now - last >= interval else { continue }
+            // The root's folders are shown as soon as they are known.
+            let isFirst = isRootListed && !sentRoot
+            guard isFirst || waiting != reported || clock.now - last >= interval else { continue }
+            sentRoot = isRootListed
             let began = clock.now
-            let snapshot = builder?.snapshot()
+            let update = partialUpdate(waitingOn: waiting)
             // Building updates may take at most a tenth of the time.
             interval = max(hooks.interval, (clock.now - began) * 10)
             last = clock.now
             reported = waiting
-            let current = currentFolder()
             lock.unlock()
-            if let snapshot {
-                send(ScanUpdate(snapshot: snapshot, isComplete: false, waitingOn: waiting, currentFolder: current))
-            }
+            if let update { send(update) }
             lock.lock()
         }
         let snapshot = stopped ? nil : builder?.finished()
+        let finished = queue.finished
         builder = nil
         lock.unlock()
         if let snapshot {
-            send(ScanUpdate(snapshot: snapshot, isComplete: true, waitingOn: nil, currentFolder: nil))
+            send(ScanUpdate(snapshot: snapshot, isComplete: true, waitingOn: nil, currentFolder: nil,
+                            finishedFolders: finished))
         }
     }
 
-    private func next() -> (ticket: Int, job: Work)? {
+    /// Called with the lock held.
+    private func partialUpdate(waitingOn: String?) -> ScanUpdate? {
+        builder.map {
+            ScanUpdate(snapshot: $0.snapshot(), isComplete: false, waitingOn: waitingOn,
+                       currentFolder: currentFolder(), finishedFolders: queue.finished)
+        }
+    }
+
+    private func next() -> (ticket: Int, job: WorkQueue.Job)? {
         lock.lock()
         defer { lock.unlock() }
         while queue.isEmpty && open > 0 && !stopped { lock.wait() }
-        guard !stopped, let job = queue.popLast() else { return nil }
+        guard !stopped else { return nil }
+        applyPriority()
+        guard let job = queue.pop() else { return nil }
         tickets += 1
         active[tickets] = PendingListing(job: job, began: clock.now)
         return (tickets, job)
+    }
+
+    /// Called with the lock held, so that asking for a priority never waits for the scan.
+    private func applyPriority() {
+        let wanted = control.priority
+        guard wanted != queue.priority, let builder else { return }
+        queue.prioritize(wanted) { id in wanted.map { builder.isWithin(id, $0) } ?? false }
     }
 
     private func isAbandoned(_ ticket: Int) -> Bool { lock.withLock { stopped || active[ticket] == nil } }
@@ -155,7 +182,7 @@ final class ScanSession: @unchecked Sendable {
         }
     }
 
-    private func add(_ listing: Listing, of job: Work, ticket: Int) -> Bool {
+    private func add(_ listing: Listing, of job: WorkQueue.Job, ticket: Int) -> Bool {
         // Paths are built before taking the lock.
         let prefix = job.path.last == UInt8(ascii: "/") ? job.path : job.path + [UInt8(ascii: "/")]
         let paths: [(Int, [UInt8])] = listing.kids.enumerated().compactMap { index, kid in
@@ -165,7 +192,11 @@ final class ScanSession: @unchecked Sendable {
         defer { lock.unlock() }
         guard active.removeValue(forKey: ticket) != nil, !stopped, let ids = builder?.add(listing, to: job.id)
         else { return false }
-        queue.append(contentsOf: paths.map { Work(id: ids[$0.0], path: $0.1) })
+        let urgent = queue.priority.map { builder?.isWithin(job.id, $0) ?? false } ?? false
+        queue.push(paths.map { WorkQueue.Job(id: ids[$0.0], top: job.id == 0 ? ids[$0.0] : job.top, path: $0.1) },
+                   urgent: urgent)
+        queue.done(job)
+        isRootListed = isRootListed || job.id == 0
         open += paths.count - 1
         lastFinished = clock.now
         // The reporter is woken by its timeout, or when the scan is over.

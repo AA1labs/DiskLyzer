@@ -11,13 +11,16 @@ struct NodeMenu: View {
             let path = snapshot.path(of: id)
             Text(DisplayText.escaped(info.name))
             Divider()
+            if !model.isComplete { Text(AppModel.unavailableReason) }
             Button("Ask") { model.askAbout(id) }
+                .availableWhenComplete(model)
             Button("Move to Trash") { Task { await model.moveToTrash([id], announce: true) } }
                 .disabled(model.refusal(for: id) != nil)
             if model.collector.contains(id) {
                 Button("Remove from Review List") { model.collector.drop(id) }
             } else {
                 Button("Add to Review List") { model.collect(id) }
+                    .availableWhenComplete(model)
             }
             Divider()
             Button("Reveal in Finder") { path.map(SystemActions.reveal) }
@@ -56,7 +59,7 @@ struct HoverCaption: View {
             if let block = model.map.layout.blocks.first(where: { $0.id == model.hovered }),
                let snapshot = model.snapshot {
                 if let id = block.node, let info = snapshot.info(id) {
-                    Text("\(info.name)  \(Format.bytes(info.bytes))")
+                    Text("\(info.name)  \(model.sizeText(info))")
                     Text(snapshot.path(of: id) ?? "Path cannot be shown exactly")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {

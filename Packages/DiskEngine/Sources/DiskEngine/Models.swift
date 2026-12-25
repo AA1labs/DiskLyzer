@@ -52,6 +52,8 @@ public struct ScanUpdate: Sendable {
     public let waitingOn: String?
     /// A folder being read as the update was made. Nil between two folders and when complete.
     public let currentFolder: String?
+    /// The folders directly in the root with nothing left to read, so that their figures are final.
+    public var finishedFolders: Set<NodeID> = []
 }
 
 public enum ScanError: Error, LocalizedError {

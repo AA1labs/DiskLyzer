@@ -8,6 +8,7 @@ struct BrowserView: View {
         VStack(spacing: 0) {
             TopBar(model: model)
             Divider().overlay(Palette.separator)
+            if let progress = model.scanning { ScanStatusLine(model: model, progress: progress) }
             columns
         }
         .ignoresSafeArea(edges: .top)
@@ -88,6 +89,7 @@ private struct TopBar: View {
             .labelsHidden()
             .fixedSize()
             Button("Rescan") { model.rescan() }
+                .availableWhenComplete(model)
             chatToggle
         }
         .padding(.leading, 84)

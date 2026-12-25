@@ -4,18 +4,28 @@ import Testing
 @testable import DiskLyzer
 
 /// A scan that the test drives by hand, so that nothing on the disk is read.
-@MainActor private final class FakeScan {
+@MainActor final class FakeScan {
+    private(set) var control: ScanControl?
+    private(set) var scans = 0
     private var continuation: AsyncThrowingStream<ScanUpdate, Error>.Continuation?
 
     func model() -> AppModel {
         let (stream, continuation) = AsyncThrowingStream<ScanUpdate, Error>.makeStream()
         self.continuation = continuation
-        return AppModel(defaults: freshDefaults(), scanFolder: { _, _ in stream })
+        return AppModel(defaults: freshDefaults(), scanFolder: { _, control in
+            MainActor.assumeIsolated {
+                self.control = control
+                self.scans += 1
+            }
+            return stream
+        })
     }
 
-    func send(_ snapshot: DiskSnapshot, complete: Bool = false, waitingOn: String? = nil, folder: String? = nil) {
+    func send(_ snapshot: DiskSnapshot, complete: Bool = false, waitingOn: String? = nil, folder: String? = nil,
+              finished: Set<NodeID> = []) {
         continuation?.yield(ScanUpdate(
-            snapshot: snapshot, isComplete: complete, waitingOn: waitingOn, currentFolder: folder))
+            snapshot: snapshot, isComplete: complete, waitingOn: waitingOn, currentFolder: folder,
+            finishedFolders: finished))
         if complete { continuation?.finish() }
     }
 
@@ -26,13 +36,13 @@ private func freshDefaults() -> UserDefaults {
     UserDefaults(suiteName: "disklyzer-tests-\(UUID().uuidString)")!
 }
 
-private func read(_ fixture: Fixture) async throws -> DiskSnapshot {
+func read(_ fixture: Fixture) async throws -> DiskSnapshot {
     var last: DiskSnapshot?
     for try await update in DiskScanner().scan(root: fixture.root) { last = update.snapshot }
     return try #require(last)
 }
 
-@MainActor private func until(_ condition: () -> Bool) async throws {
+@MainActor func until(_ condition: () -> Bool) async throws {
     for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
     #expect(condition())
 }

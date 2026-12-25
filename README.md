@@ -18,8 +18,14 @@ open DerivedData/Build/Products/Release/DiskLyzer.app
 To scan a folder at launch, run the app with `--scan <path>`.
 
 A scan runs on the start screen: the row of the disk or folder shows the size found, the item count, the
-folder being read and **Cancel**. The chart opens when the scan has finished. **Rescan** works the same way,
-and cancelling it stays on the start screen. Going back to the start screen keeps the last finished scan:
+folder being read, **Open** and **Cancel**. Below it the top folders are listed, largest first, with the size
+so far and whether each is finished. Click one to open the chart inside it while the scan goes on, or **Open**
+for the whole scan. The folder on screen is read first. If you do nothing, the chart opens when the scan has
+finished.
+
+The chart fills in while you look at it, with sizes that may still grow marked "so far". Removing, the Review
+List, Problems flags and asking Claude or Codex are available when the scan finishes. **Cancel** discards what
+was read. Going back to the start screen keeps the scan running, and afterwards keeps the finished scan:
 **Open** shows it again where you left it, until you scan something else or quit.
 
 ## Using it

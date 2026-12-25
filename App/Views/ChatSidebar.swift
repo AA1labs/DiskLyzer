@@ -37,7 +37,7 @@ struct ChatSidebar: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-            if let assessment = info.assessment {
+            if let assessment = info.assessment, model.isComplete {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     VerdictBadge(verdict: assessment.verdict)
                     Text([assessment.reason, assessment.remedy.map { $0 + "." }].compactMap { $0 }

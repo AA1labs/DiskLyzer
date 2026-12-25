@@ -49,6 +49,7 @@ struct ChatConversation: View {
         }
         .controlSize(.large)
         .disabled(isBusy)
+        .availableWhenComplete(model)
     }
 }
 

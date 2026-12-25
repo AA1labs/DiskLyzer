@@ -47,6 +47,9 @@ enum RowState: Equatable {
 }
 
 extension AppModel {
+    /// Shown wherever a control waits for the scan.
+    static let unavailableReason = "Available when the scan finishes"
+
     // MARK: What a row shows
 
     func rowState(_ item: SuggestedItem) -> RowState {
@@ -65,7 +68,7 @@ extension AppModel {
 
     /// Why the item cannot be removed, by the collector's own rules.
     func refusal(for id: NodeID) -> String? {
-        guard let snapshot else { return CollectRefusal.scanInProgress.errorDescription }
+        guard isComplete, let snapshot else { return Self.unavailableReason }
         guard case .failure(let reason) = DiskEngine.Collection()
             .adding(id, from: snapshot, scanComplete: isComplete) else { return nil }
         return reason.errorDescription
@@ -99,7 +102,7 @@ extension AppModel {
 
     /// Moves these items to the Trash at once, under the collector's rules and the cleaner's checks.
     func moveToTrash(_ ids: [NodeID], announce: Bool = false, turn: UUID? = nil) async {
-        guard collector.stage == .idle, isReady(ids), !batch(ids).items.isEmpty else { return }
+        guard isComplete, collector.stage == .idle, isReady(ids), !batch(ids).items.isEmpty else { return }
         let marked = Set(ids.filter { refusal(for: $0) == nil })
         mark(marked, busy: true)
         await serialised { [self] in
@@ -170,7 +173,7 @@ extension AppModel {
 
     /// Opens Review for these items. Nothing is removed by opening it.
     func reviewSuggestions(_ ids: [NodeID]) {
-        guard let snapshot else { return }
+        guard isComplete, let snapshot else { return }
         collector.openReview(ids, from: snapshot, scanComplete: isComplete)
     }
 
@@ -181,6 +184,7 @@ extension AppModel {
     func moveReviewedToTrash() async { await removeReviewed(.trash) }
 
     private func removeReviewed(_ method: RemovalMethod) async {
+        guard isComplete else { return }
         await serialised { [self] in
             let results = await collector.confirm(method)
             guard !results.isEmpty else { return }

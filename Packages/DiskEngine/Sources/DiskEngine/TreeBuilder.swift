@@ -260,6 +260,14 @@ struct TreeBuilder {
         }
     }
 
+    /// Whether `id` is `folder` or lies below it. False for an id that is not in the tree.
+    func isWithin(_ id: NodeID, _ folder: NodeID) -> Bool {
+        guard Int(id) < nodes.count else { return false }
+        var at = id
+        while at != folder && at != 0 { at = nodes[Int(at)].parent }
+        return at == folder
+    }
+
     /// The final picture. It shares storage with the builder, which must not be used afterwards.
     func finished() -> DiskSnapshot {
         DiskSnapshot(rootPath: rootPath, nodes: nodes, names: names, candidates: candidates,

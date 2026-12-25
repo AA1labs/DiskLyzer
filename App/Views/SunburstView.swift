@@ -22,7 +22,7 @@ struct SunburstView: View {
             .contentShape(Rectangle())
             .onContinuousHover { phase in hover(phase, geometry) }
             .onTapGesture { point in click(geometry.hit(point, in: model.map.layout)) }
-            .onDrag { DragPayload.provider(for: block?.node) } preview: {
+            .onDrag { model.dragProvider(for: block?.node) } preview: {
                 Text(block?.node.flatMap { model.snapshot?.info($0)?.name } ?? "")
             }
             .contextMenu {
@@ -35,7 +35,7 @@ struct SunburstView: View {
     private func draw(_ context: GraphicsContext, _ geometry: SunburstGeometry) {
         for block in model.map.layout.blocks {
             let path = Path(geometry.path(for: block))
-            let dimmed = model.tab == .problems && !model.map.flagged.contains(block.id)
+            let dimmed = model.tab == .problems && model.isComplete && !model.map.flagged.contains(block.id)
             var layer = context
             layer.opacity = dimmed ? 0.16 : 1
             layer.fill(path, with: .color(Palette.color(block)))
@@ -54,6 +54,11 @@ struct SunburstView: View {
             Text(parts.count > 1 ? String(parts[1]) : "")
                 .font(.system(size: max(10, geometry.holeRadius * 0.22), weight: .light))
                 .foregroundStyle(.secondary)
+            if model.isPartial(model.map.node) {
+                Text("so far")
+                    .font(.system(size: max(9, geometry.holeRadius * 0.14), weight: .light))
+                    .foregroundStyle(.secondary)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)

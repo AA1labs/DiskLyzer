@@ -35,16 +35,18 @@ struct MapData: Sendable {
 
     init() {}
 
-    init(snapshot: DiskSnapshot, node: NodeID, fill: Double) {
+    /// `isFinal` is false while the scan runs, when nothing is flagged yet.
+    init(snapshot: DiskSnapshot, node: NodeID, fill: Double, isFinal: Bool = true) {
         self.node = node
         info = snapshot.info(node)
         layout = MapLayout(source: SnapshotSource(snapshot: snapshot), root: node, fill: fill)
         children = snapshot.children(of: node)
         looseBytes = snapshot.looseBytes(of: node)
-        problems = snapshot.problems(in: node)
+        problems = isFinal ? snapshot.problems(in: node) : []
         locations = ShortLocation.all(problems.map { found in
             (found.id, snapshot.ancestors(of: found.id).compactMap { snapshot.info($0)?.name })
         })
+        guard isFinal else { return }
         let inside = snapshot.ancestors(of: node).contains { snapshot.info($0)?.isProblem ?? false }
         var marked: Set<NodeID> = inside ? [node] : []
         // Parents come before their children in the layout.

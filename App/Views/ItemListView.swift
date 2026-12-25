@@ -19,7 +19,7 @@ struct ItemListView: View {
             header
             Picker("Show", selection: $model.tab) {
                 ForEach(AppModel.Tab.allCases, id: \.self) { tab in
-                    Text(tab == .problems ? "Problems (\(model.map.problems.count))" : tab.rawValue)
+                    Text(tab == .problems && model.isComplete ? "Problems (\(model.map.problems.count))" : tab.rawValue)
                 }
             }
             .pickerStyle(.segmented)
@@ -80,8 +80,10 @@ struct ItemListView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
-            Text(model.map.info.map { Format.bytes($0.bytes) } ?? "")
+            Text(model.map.info.map { model.sizeText($0) } ?? "")
                 .font(.system(size: 22, weight: .light))
+                .lineLimit(1)
+                .fixedSize()
         }
         .padding(14)
     }
@@ -121,7 +123,8 @@ struct ItemListView: View {
     @ViewBuilder private var problems: some View {
         let rows = model.problemRows
         if rows.isEmpty {
-            Text("No flagged folders here.").foregroundStyle(.secondary)
+            Text(model.isComplete ? "No flagged folders here." : "Problems are listed when the scan finishes.")
+                .foregroundStyle(.secondary)
         }
         ForEach(rows) { info in
             summary(info)
@@ -167,7 +170,7 @@ struct ItemListView: View {
                     .accessibilityLabel("Partly unreadable")
                     .help(CollectRefusal.incomplete.errorDescription ?? "")
             }
-            if let assessment = info.assessment {
+            if let assessment = info.assessment, model.isComplete {
                 if assessment.verdict == .keep {
                     Image(systemName: assessment.verdict.symbol).foregroundStyle(.secondary)
                         .accessibilityLabel(assessment.verdict.title)
@@ -176,7 +179,7 @@ struct ItemListView: View {
                     VerdictBadge(verdict: assessment.verdict)
                 }
             }
-            Text(Format.bytes(info.bytes)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            Text(model.sizeText(info)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
         }
     }
 
@@ -199,7 +202,7 @@ private struct ItemRow: ViewModifier {
             .onHover { inside in
                 if inside { model.hovered = "\(id)" } else if model.hovered == "\(id)" { model.hovered = nil }
             }
-            .itemProvider { DragPayload.provider(for: id) }
+            .itemProvider { model.dragProvider(for: id) }
             .tag(id)
     }
 }
