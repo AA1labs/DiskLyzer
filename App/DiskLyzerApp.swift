@@ -3,8 +3,17 @@ import SwiftUI
 @main
 struct DiskLyzerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel(store: LaunchOptions.store())
+    @State private var model: AppModel
+    @State private var updates: Updates
     @Environment(\.openWindow) private var openWindow
+
+    init() {
+        let model = AppModel(store: LaunchOptions.store())
+        _model = State(initialValue: model)
+        _updates = State(initialValue: Updates(driver: Updates.makeDriver(isBusy: { [weak model] in
+            model?.isBusyForUpdate ?? false
+        })))
+    }
 
     var body: some Scene {
         Window("DiskLyzer", id: "main") {
@@ -27,6 +36,8 @@ struct DiskLyzerApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About DiskLyzer") { openWindow(id: "about") }
+                Button("Check for Updates...") { updates.checkNow() }
+                    .disabled(!updates.canCheck)
             }
             CommandGroup(after: .toolbar) {
                 Button(model.chat.isOpen ? "Hide Chat" : "Show Chat") { model.chat.isOpen.toggle() }
@@ -59,7 +70,7 @@ struct DiskLyzerApp: App {
                 .background(Palette.window)
         }
         .windowResizability(.contentSize)
-        Settings { SettingsWindow(model: model) }
+        Settings { SettingsWindow(model: model, updates: updates) }
     }
 
     /// A text field keeps its own undo. Otherwise it brings back what was last moved to the Trash.

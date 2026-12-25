@@ -13,7 +13,7 @@ struct AboutView: View {
         VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
             Text("DiskLyzer").font(.title.weight(.light))
-            Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+            Text("Version \(Bundle.main.shortVersion)")
                 .foregroundStyle(Palette.secondary)
             ScrollView {
                 Text(notices).font(.caption).textSelection(.enabled)
@@ -23,4 +23,8 @@ struct AboutView: View {
         .padding(20)
         .frame(width: 520, height: 480)
     }
+}
+
+extension Bundle {
+    var shortVersion: String { infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
 }

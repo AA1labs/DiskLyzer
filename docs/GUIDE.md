@@ -122,6 +122,17 @@ Items that arrive later, locked items and items without permission stay and are 
 emptied. Trash on other drives and in iCloud is not. It needs Full Disk Access to read the Trash. Afterwards
 there is no Undo for what was deleted.
 
+## Updates
+
+DiskLyzer checks the latest GitHub release once a day and, unless you turn it off, downloads a newer version and
+installs it when you quit. It may also ask you to restart it to finish. It never restarts itself while a scan, a
+removal, an uninstall or emptying the Trash is running. **Check for Updates...** in the DiskLyzer menu looks at
+once. In Settings, **Updates** turns the daily check or the automatic install off and shows when it last checked.
+An update is installed only if it carries DiskLyzer's signature. No information about your Mac is sent.
+
+Version 0.9.0 has no updater. Download the newer version once by hand, or with Homebrew, and it keeps itself up
+to date from then on.
+
 ## Full Disk Access
 
 Without it some folders cannot be read. They show as hidden space and cannot be removed from the app. Grant it in

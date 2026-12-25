@@ -54,6 +54,9 @@ extension AppModel {
 
     // MARK: Quitting
 
+    /// Work that a relaunch for an update must not cut short.
+    var isBusyForUpdate: Bool { scanning != nil || isMovingItems || trash.isEmptying }
+
     var hasUnfinishedWork: Bool { isMovingItems || trash.isEmptying || ask.isRunning || memory.isSaving }
 
     /// Lets a removal finish, and stops a question so that no CLI is left running.

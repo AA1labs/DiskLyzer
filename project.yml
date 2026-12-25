@@ -11,13 +11,16 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     ENABLE_APP_SANDBOX: NO
     ENABLE_HARDENED_RUNTIME: NO
-    MARKETING_VERSION: "0.9.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.9.1"
+    CURRENT_PROJECT_VERSION: "2"
 packages:
   DiskEngine:
     path: Packages/DiskEngine
   DiskInsight:
     path: Packages/DiskInsight
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
 targets:
   DiskLyzer:
     type: application
@@ -32,6 +35,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aa1labs.disklyzer
         GENERATE_INFOPLIST_FILE: YES
+        # Holds the updater's keys, which INFOPLIST_KEY_ settings cannot express. Merged into the generated one.
+        INFOPLIST_FILE: App/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_NSDesktopFolderUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
@@ -48,6 +53,7 @@ targets:
     dependencies:
       - package: DiskEngine
       - package: DiskInsight
+      - package: Sparkle
   DiskLyzerTests:
     type: bundle.unit-test
     platform: macOS

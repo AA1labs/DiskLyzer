@@ -25,6 +25,8 @@ can do about it: green is safe to remove, striped amber is worth checking first,
 - **Leftovers and Old Installers:** files from apps you no longer have, and forgotten disk images.
 - **Ask Claude or Codex:** optional. If you already use either command line tool, ask what a folder is, what uses it and
   whether it can go.
+- **Automatic updates:** new releases are found on GitHub and installed for you, checked against the signature of the
+  download.
 
 | Bars | Why a folder is listed |
 | --- | --- |
@@ -70,8 +72,10 @@ read the list before you delete.
 
 ## Privacy
 
-- No account, no analytics and no server. Scan results stay on your Mac.
-- Asking Claude or Codex is the one thing that sends data, and only when you press it. The question goes through your own
+- No account, no analytics and no server of ours. Scan results stay on your Mac.
+- Once a day the app asks GitHub whether there is a newer release, and downloads it if there is. Nothing about you or
+  your disk is sent, though GitHub sees your network address as with any download. You can turn this off in Settings.
+- Asking Claude or Codex is the one thing that sends your data, and only when you press it. The question goes through your own
   command line tool and holds the folder's path, sizes, dates and the names of its largest items.
 - Claude reads file contents only if you tick **Let it look inside**. Codex can read files anywhere on your Mac while it
   answers, so DiskLyzer asks for your consent first.
