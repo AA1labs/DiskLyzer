@@ -75,3 +75,30 @@ private func point(_ geometry: SunburstGeometry, fraction: Double, radius: CGFlo
         #expect(bars.contentHeight(for: empty) == 30)
     }
 }
+
+@Suite struct RingLabelTests {
+    private let geometry = SunburstGeometry(size: CGSize(width: 600, height: 600))
+
+    private func block(_ start: Double, _ end: Double, depth: Int = 1) -> MapBlock {
+        MapBlock(node: 1, parent: 0, depth: depth, start: start, end: end, kind: .folder)
+    }
+
+    @Test func aShortNameFitsAtTheMiddleOfItsBlock() throws {
+        let point = try #require(geometry.labelPoint(for: CGSize(width: 24, height: 15), on: block(0, 0.5)))
+        let (inner, outer) = geometry.radii(depth: 1)
+        #expect(abs(point.x - geometry.centre.x - (inner + outer) / 2) < 0.001)
+        #expect(abs(point.y - geometry.centre.y) < 0.001)
+    }
+
+    @Test func aNameThatWouldOverflowIsLeftOut() {
+        let name = CGSize(width: 50, height: 15)
+        // At six o'clock the text runs along the ring, at three o'clock it has to cross it.
+        #expect(geometry.labelPoint(for: name, on: block(0.4, 0.6)) != nil)
+        #expect(geometry.labelPoint(for: name, on: block(0.15, 0.35)) == nil)
+        // Longer than the chord, taller than the ring, on a thin ring.
+        #expect(geometry.labelPoint(for: name, on: block(0.49, 0.51)) == nil)
+        #expect(geometry.labelPoint(for: CGSize(width: 10, height: 40), on: block(0.4, 0.6)) == nil)
+        #expect(geometry.labelPoint(for: CGSize(width: 400, height: 15), on: block(0, 1)) == nil)
+        #expect(geometry.labelPoint(for: name, on: block(0.4, 0.6, depth: 9)) == nil)
+    }
+}

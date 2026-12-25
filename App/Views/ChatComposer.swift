@@ -19,7 +19,7 @@ struct ChatComposer: View {
             }
             options
             if !model.isComplete {
-                Text(AppModel.unavailableReason).font(.caption).foregroundStyle(.secondary)
+                Text(AppModel.unavailableReason).font(.caption).foregroundStyle(Palette.secondary)
             }
         }
         .padding(12)
@@ -100,7 +100,7 @@ struct ChatComposer: View {
     @ViewBuilder private var actions: some View {
         if !(model.ask.turns[model.target] ?? []).isEmpty { quickMenu }
         Button("Show Prompt") { preview = model.draft(current, lookInside: lookInside) }
-            .buttonStyle(.borderless)
+            .buttonStyle(LinkStyle())
             .fixedSize()
             .availableWhenComplete(model, help: "See the exact text before it is sent")
     }

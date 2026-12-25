@@ -42,7 +42,7 @@ private struct MarkdownBlockStack: View {
         case .code(_, let text): MarkdownCode(text: text)
         case .quote(let inner):
             MarkdownBlockStack(blocks: inner, rows: rows)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 3) }
         case .table(let table): MarkdownTableView(table: table)
@@ -57,7 +57,7 @@ private struct MarkdownBlockStack: View {
 
     private func item(_ marker: String, depth: Int, text: AttributedString) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(marker).monospacedDigit().foregroundStyle(.secondary)
+            Text(marker).monospacedDigit().foregroundStyle(Palette.secondary)
                 .frame(minWidth: 14, alignment: .trailing)
             wrapped(text)
         }

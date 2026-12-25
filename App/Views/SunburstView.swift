@@ -8,56 +8,35 @@ struct SunburstView: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { proxy in
-                ring(SunburstGeometry(size: proxy.size))
+                ring(SunburstGeometry(size: proxy.size), size: proxy.size)
             }
             .padding(24)
             HoverCaption(model: model)
         }
     }
 
-    private func ring(_ geometry: SunburstGeometry) -> some View {
-        let block = model.map.layout.blocks.first { $0.id == model.hovered }
-        return Canvas { context, _ in draw(context, geometry) }
-            .overlay { centre(geometry) }
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in hover(phase, geometry) }
-            .onTapGesture { point in click(geometry.hit(point, in: model.map.layout)) }
-            .onDrag { model.dragProvider(for: block?.node) } preview: {
-                Text(block?.node.flatMap { model.snapshot?.info($0)?.name } ?? "")
-            }
-            .contextMenu {
-                if let id = block?.node { NodeMenu(model: model, id: id) }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Sunburst map. Use the list to browse.")
-    }
-
-    private func draw(_ context: GraphicsContext, _ geometry: SunburstGeometry) {
-        for block in model.map.layout.blocks {
-            let path = Path(geometry.path(for: block))
-            let dimmed = model.tab == .problems && model.isComplete && !model.map.flagged.contains(block.id)
-            var layer = context
-            layer.opacity = dimmed ? 0.16 : 1
-            layer.fill(path, with: .color(Palette.color(block)))
-            if block.id == model.hovered {
-                layer.fill(path, with: .color(.white.opacity(0.28)))
-            }
-            context.stroke(path, with: .color(Palette.window), lineWidth: 1)
+    /// Only the layer on top follows the pointer, so that the map is drawn once.
+    private func ring(_ geometry: SunburstGeometry, size: CGSize) -> some View {
+        ZStack {
+            BaseRing(data: model.map, size: size).equatable()
+            RingPointer(model: model, geometry: geometry)
+            centre(geometry)
         }
     }
 
+    /// What is safe to free where there is something, and the folder's total.
     private func centre(_ geometry: SunburstGeometry) -> some View {
-        let parts = Format.bytes(model.map.info?.bytes ?? 0).split(separator: " ", maxSplits: 1)
-        return VStack(spacing: 0) {
-            Text(parts.first.map(String.init) ?? "")
-                .font(.system(size: max(14, geometry.holeRadius * 0.45), weight: .light))
-            Text(parts.count > 1 ? String(parts[1]) : "")
-                .font(.system(size: max(10, geometry.holeRadius * 0.22), weight: .light))
-                .foregroundStyle(.secondary)
-            if model.isPartial(model.map.node) {
-                Text("so far")
-                    .font(.system(size: max(9, geometry.holeRadius * 0.14), weight: .light))
-                    .foregroundStyle(.secondary)
+        let safe = model.map.freeable.safe
+        let total = Format.bytes(model.map.info?.bytes ?? 0)
+        let caption = max(10, geometry.holeRadius * 0.17)
+        return VStack(spacing: 1) {
+            Text(safe > 0 ? Format.bytes(safe) : total)
+                .font(.system(size: max(14, geometry.holeRadius * 0.34), weight: .semibold))
+            if safe > 0 {
+                Text("safe to free").font(.system(size: caption))
+                Text("of \(total)").font(.system(size: caption)).foregroundStyle(Palette.secondary)
+            } else if model.isPartial(model.map.node) {
+                Text("so far").font(.system(size: caption)).foregroundStyle(Palette.secondary)
             }
         }
         .lineLimit(1)
@@ -67,7 +46,32 @@ struct SunburstView: View {
         .allowsHitTesting(false)
     }
 
-    private func hover(_ phase: HoverPhase, _ geometry: SunburstGeometry) {
+}
+
+/// The highlight, and everything the pointer does on the ring.
+private struct RingPointer: View {
+    let model: AppModel
+    let geometry: SunburstGeometry
+
+    var body: some View {
+        let block = model.hovered.flatMap { model.map.blocks[$0] }
+        return Canvas { context, _ in
+            if let block { MapPaint.highlight(Path(geometry.path(for: block)), in: context) }
+        }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in hover(phase) }
+        .onTapGesture { point in click(geometry.hit(point, in: model.map.layout)) }
+        .onDrag { model.dragProvider(for: block?.node) } preview: {
+            Text(block?.node.flatMap { model.snapshot?.info($0)?.name } ?? "")
+        }
+        .contextMenu {
+            if let id = block?.node { NodeMenu(model: model, id: id) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sunburst map. Use the list to browse.")
+    }
+
+    private func hover(_ phase: HoverPhase) {
         guard case .active(let point) = phase,
               case .block(let block) = geometry.hit(point, in: model.map.layout) else {
             // Keeps the last block while a menu or drag is open.

@@ -95,7 +95,7 @@ private func defaults() -> UserDefaults {
         #expect(kids.allSatisfy { $0.isFolder })
         #expect(model.isComplete && !model.map.layout.blocks.isEmpty)
         let flagged = node("node_modules", in: model, under: node("project", in: model))
-        #expect(model.map.flagged.contains("\(flagged)"))
+        #expect(model.map.verdicts["\(flagged)"] == .safe)
         #expect(model.map.problems.map(\.id) == [flagged])
         #expect(model.breadcrumb.count == 1)
         model.enter(node("project", in: model))

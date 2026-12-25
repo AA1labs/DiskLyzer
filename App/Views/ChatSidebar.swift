@@ -20,10 +20,10 @@ struct ChatSidebar: View {
                     ChatComposer(model: model, info: info, lookInside: $model.looksInside)
                 } else {
                     Text("This item is no longer in the scan.")
-                        .font(.caption).foregroundStyle(.secondary).padding(12)
+                        .font(.caption).foregroundStyle(Palette.secondary).padding(12)
                 }
             } else {
-                Text("Scanning...").foregroundStyle(.secondary)
+                Text("Scanning...").foregroundStyle(Palette.secondary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,7 +34,7 @@ struct ChatSidebar: View {
             Text("Ask about \(model.title(of: info))").font(.headline).lineLimit(1).truncationMode(.middle)
             Text("\(Format.bytes(info.bytes)), \(Format.count(info.fileCount, "file")), "
                  + "\(Format.count(info.folderCount, "folder")), changed \(Format.age(info.modified))")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Palette.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             if let assessment = info.assessment, model.isComplete {
@@ -46,7 +46,7 @@ struct ChatSidebar: View {
                 }
                 if assessment.verdict == .safe {
                     Text("A recommendation from names and markers, not a guarantee.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(Palette.secondary)
                 }
             }
         }

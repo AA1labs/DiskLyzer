@@ -11,16 +11,14 @@ struct ItemListView: View {
     @State private var isPointerOver = false
     @State private var scrollMonitor: Any?
     /// The problem row whose first lines are under the pointer.
-    @State private var headerUnderPointer: NodeID?
+    @State var pointer = PointerMemo()
     @State private var clickMonitor: Any?
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Picker("Show", selection: $model.tab) {
-                ForEach(AppModel.Tab.allCases, id: \.self) { tab in
-                    Text(tab == .problems && model.isComplete ? "Problems (\(model.map.problems.count))" : tab.rawValue)
-                }
+            Picker("Show", selection: Binding(get: { model.shownTab }, set: { model.tab = $0 })) {
+                ForEach(AppModel.Tab.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -34,6 +32,7 @@ struct ItemListView: View {
                 SpaceFooter(space: space)
             }
         }
+        .background(Palette.panel)
         .onChange(of: model.map.node) {
             userScrolled = false
             generation += 1
@@ -56,7 +55,7 @@ struct ItemListView: View {
     private func watchScrolling() {
         guard scrollMonitor == nil else { return }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            if isPointerOver { userScrolled = true }
+            if isPointerOver && !userScrolled { userScrolled = true }
             return event
         }
     }
@@ -66,7 +65,7 @@ struct ItemListView: View {
     private func watchClicks() {
         guard clickMonitor == nil else { return }
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-            if event.clickCount == 1, let id = headerUnderPointer, id == model.selection {
+            if event.clickCount == 1, let id = pointer.header, id == model.selection {
                 model.toggleProblem(id)
             }
             return event
@@ -90,7 +89,7 @@ struct ItemListView: View {
 
     private var list: some View {
         List(selection: $model.selection) {
-            if model.tab == .all { contents } else { problems }
+            if model.shownTab == .all { contents } else { toFree }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -101,85 +100,49 @@ struct ItemListView: View {
         }
     }
 
-    private var colors: [NodeID: Color] {
-        Dictionary(model.map.layout.blocks.filter { $0.depth == 1 }.compactMap { block in
-            block.node.map { ($0, Palette.color(block)) }
-        }, uniquingKeysWith: { first, _ in first })
-    }
-
     @ViewBuilder private var contents: some View {
-        let colors = colors
         ForEach(model.map.children.filter { $0.bytes > 0 }) { info in
-            row(info, color: colors[info.id] ?? Palette.smaller, detail: nil)
+            row(info, verdict: model.map.verdict(of: info), detail: nil, showsBadge: true)
                 .accessibilityElement(children: .combine)
                 .modifier(ItemRow(model: model, id: info.id))
         }
         if model.map.looseBytes > 0 {
-            SummaryRow(title: "smaller objects", bytes: model.map.looseBytes, color: Palette.smaller)
+            SummaryRow(title: "smaller objects", bytes: model.map.looseBytes, color: Palette.plain)
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
         }
     }
 
-    @ViewBuilder private var problems: some View {
-        let rows = model.problemRows
-        if rows.isEmpty {
-            Text(model.isComplete ? "No flagged folders here." : "Problems are listed when the scan finishes.")
-                .foregroundStyle(.secondary)
-        }
-        ForEach(rows) { info in
-            summary(info)
-                .modifier(ItemRow(model: model, id: info.id))
-            // A row of its own, so that the selection colours the header and not the details.
-            if let expanded = model.expandedProblem, expanded.item.id == info.id {
-                ProblemDetail(model: model, problem: expanded)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .listRowSeparator(.hidden)
-                    .selectionDisabled()
-            }
-        }
-    }
-
-    private func summary(_ info: NodeInfo) -> some View {
-        let kind = info.assessment?.category?.label ?? "Folder"
-        let location = model.map.locations[info.id].map { " · " + DisplayText.escaped($0) } ?? ""
-        return row(info, color: info.assessment?.verdict.tint ?? .secondary, detail: kind + location)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                if inside { headerUnderPointer = info.id }
-                else if headerUnderPointer == info.id { headerUnderPointer = nil }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAction(named: "Show or hide details") {
-                if model.selection == info.id { model.toggleProblem(info.id) } else { model.selection = info.id }
-            }
-    }
-
-    private func row(_ info: NodeInfo, color: Color, detail: String?) -> some View {
+    /// Without the badge, the swatch carries the verdict for those who cannot see its colour.
+    func row(_ info: NodeInfo, verdict: Verdict?, detail: String?, showsBadge: Bool) -> some View {
         HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 10, height: 10).accessibilityHidden(true)
+            VerdictSwatch(verdict: verdict)
+                .accessibilityHidden(showsBadge || verdict == nil)
+                .accessibilityLabel(verdict?.title ?? "")
+                .help(verdict?.title ?? "")
             VStack(alignment: .leading, spacing: 1) {
                 Text(info.name).lineLimit(1).truncationMode(.middle)
                 if let detail {
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                    Text(detail).font(.caption).foregroundStyle(Palette.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }
             Spacer(minLength: 6)
             if info.isIncomplete {
-                Image(systemName: "eye.slash").foregroundStyle(.secondary)
+                Image(systemName: "eye.slash").foregroundStyle(Palette.secondary)
                     .accessibilityLabel("Partly unreadable")
                     .help(CollectRefusal.incomplete.errorDescription ?? "")
             }
-            if let assessment = info.assessment, model.isComplete {
+            if showsBadge, let assessment = info.assessment, model.isComplete {
                 if assessment.verdict == .keep {
-                    Image(systemName: assessment.verdict.symbol).foregroundStyle(.secondary)
+                    Image(systemName: assessment.verdict.symbol).foregroundStyle(Palette.secondary)
                         .accessibilityLabel(assessment.verdict.title)
                         .help("Keep. " + assessment.reason)
                 } else {
                     VerdictBadge(verdict: assessment.verdict)
                 }
             }
-            Text(model.sizeText(info)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            Text(model.sizeText(info)).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
         }
     }
 
@@ -188,17 +151,33 @@ struct ItemListView: View {
     }
 }
 
+/// The problem row whose first lines are under the pointer. No view is made again when it changes.
+final class PointerMemo {
+    var header: NodeID?
+}
+
+/// The only part of a row that follows the pointer.
+private struct HoverBackground: View {
+    let flag: HoverState.Flag
+
+    var body: some View {
+        PerfCount.rowUpdate()
+        return flag.isOn ? Color.white.opacity(0.08) : Color.clear
+    }
+}
+
 /// What every row of an item does, whichever tab it is in.
-private struct ItemRow: ViewModifier {
+struct ItemRow: ViewModifier {
     let model: AppModel
     let id: NodeID
 
     func body(content: Content) -> some View {
-        content
+        PerfCount.rowUpdate()
+        return content
             .padding(.vertical, 2)
             .listRowSeparator(.hidden)
             .contentShape(Rectangle())
-            .listRowBackground(model.hovered == "\(id)" ? Color.white.opacity(0.08) : Color.clear)
+            .listRowBackground(HoverBackground(flag: model.hover.flag(for: "\(id)")))
             .onHover { inside in
                 if inside { model.hovered = "\(id)" } else if model.hovered == "\(id)" { model.hovered = nil }
             }
@@ -237,9 +216,9 @@ private struct SummaryRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle().fill(color).frame(width: 10, height: 10).accessibilityHidden(true)
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(Palette.secondary)
             Spacer()
-            Text(Format.bytes(bytes)).monospacedDigit().foregroundStyle(.secondary)
+            Text(Format.bytes(bytes)).monospacedDigit().foregroundStyle(Palette.secondary)
         }
         .padding(.vertical, 2)
         .selectionDisabled()

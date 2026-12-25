@@ -31,6 +31,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.disklyzer.app
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_NSDesktopFolderUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
         INFOPLIST_KEY_NSDocumentsFolderUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
         INFOPLIST_KEY_NSDownloadsFolderUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."

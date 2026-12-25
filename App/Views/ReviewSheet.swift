@@ -46,8 +46,11 @@ struct ReviewSheet: View {
         HStack {
             Button("Cancel", role: .cancel) { model.collector.close() }.keyboardShortcut(.cancelAction)
             Spacer()
-            Button("Delete Permanently...", role: .destructive) { model.collector.requestPermanent() }
+            Button(role: .destructive) { model.collector.requestPermanent() } label: {
+                Text("Delete Permanently...").foregroundStyle(Palette.destructive)
+            }
             Button("Move to Trash") { Task { await model.moveReviewedToTrash() } }
+                .buttonStyle(.appProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isArmed)
         }
@@ -56,7 +59,7 @@ struct ReviewSheet: View {
     @ViewBuilder private var confirmPermanent: some View {
         Label("This cannot be undone", systemImage: "exclamationmark.octagon")
             .font(.title2)
-            .foregroundStyle(.red)
+            .foregroundStyle(Palette.destructive)
         Text("Permanently delete \(summary)?").font(.title3.weight(.light))
         if collector.checkFirstCount > 0 {
             Label("\(Format.count(collector.checkFirstCount, "item")) marked Check first",
@@ -70,11 +73,12 @@ struct ReviewSheet: View {
             // No shortcut on purpose: Return must never delete. It also sits away from the
             // button that opened this step.
             Button(role: .destructive) { remove() } label: {
-                Text("Delete Permanently").foregroundStyle(.red)
+                Text("Delete Permanently").foregroundStyle(Palette.destructive)
             }
             .disabled(!isArmed)
             Spacer()
             Button("Cancel", role: .cancel) { model.collector.back() }
+                .buttonStyle(.appProminent)
                 .keyboardShortcut(.defaultAction)
         }
         // Escape cancels too.
@@ -140,7 +144,9 @@ private struct ResultsList: View {
             if model.collector.hasPartialFailure {
                 Button("Rescan") { model.rescan() }
             }
-            Button("Done") { model.collector.close() }.keyboardShortcut(.defaultAction)
+            Button("Done") { model.collector.close() }
+                .buttonStyle(.appProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 

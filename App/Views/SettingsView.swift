@@ -8,7 +8,7 @@ struct SettingsView: View {
         Form {
             Section("Codex") {
                 LabeledContent("Permission to read files", value: ask.hasCodexConsent ? "Allowed" : "Not yet asked")
-                Text(AskModel.codexWarning).font(.caption).foregroundStyle(.secondary)
+                Text(AskModel.codexWarning).font(.caption).foregroundStyle(Palette.secondary)
                 Button("Ask Again Next Time") { ask.resetCodexConsent() }
                     .disabled(!ask.hasCodexConsent)
             }

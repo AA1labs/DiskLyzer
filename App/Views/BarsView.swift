@@ -23,53 +23,47 @@ struct BarsView: View {
         }
     }
 
+    /// Only the layer on top follows the pointer, so that the map is drawn once.
     private func bars(_ geometry: BarsGeometry, size: CGSize) -> some View {
-        let block = model.map.layout.blocks.first { $0.id == model.hovered }
-        return Canvas { context, _ in draw(context, geometry, size) }
-            .frame(width: size.width, height: size.height)
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                if case .active(let point) = phase { model.hovered = geometry.hit(point, in: model.map.layout)?.id }
-            }
-            .onTapGesture { point in click(geometry.hit(point, in: model.map.layout), at: point, size) }
-            .onDrag { model.dragProvider(for: block?.node) } preview: {
-                Text(block?.node.flatMap { model.snapshot?.info($0)?.name } ?? "")
-            }
-            .contextMenu {
-                if let id = block?.node { NodeMenu(model: model, id: id) }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Bar map. Use the list to browse.")
-    }
-
-    private func draw(_ context: GraphicsContext, _ geometry: BarsGeometry, _ size: CGSize) {
-        for block in model.map.layout.blocks {
-            let rect = geometry.rect(for: block).insetBy(dx: 0.5, dy: 0.5)
-            guard rect.width > 0 else { continue }
-            let dimmed = model.tab == .problems && model.isComplete && !model.map.flagged.contains(block.id)
-            var layer = context
-            layer.opacity = dimmed ? 0.16 : 1
-            layer.fill(Path(rect), with: .color(Palette.color(block)))
-            if block.id == model.hovered { layer.fill(Path(rect), with: .color(.white.opacity(0.28))) }
-            let name = block.node.flatMap { model.snapshot?.info($0)?.name } ?? "smaller objects"
-            label(name, in: rect, on: layer, color: block.kind == .folder ? .black : .white)
+        let root = model.map.info.map { "\(model.title(of: $0))  \(model.sizeText($0))" } ?? ""
+        return ZStack {
+            BaseBars(data: model.map, size: size, rowHeight: rowHeight, root: root).equatable()
+            BarsPointer(model: model, geometry: geometry, size: size, rowHeight: rowHeight)
         }
-        let root = CGRect(x: 0, y: size.height - rowHeight, width: size.width, height: rowHeight)
-        context.fill(Path(root.insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(white: 0.85)))
-        if let info = model.map.info {
-            label("\(model.title(of: info))  \(model.sizeText(info))", in: root, on: context, color: .black)
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// The highlight, and everything the pointer does on the bars.
+private struct BarsPointer: View {
+    let model: AppModel
+    let geometry: BarsGeometry
+    let size: CGSize
+    let rowHeight: CGFloat
+
+    var body: some View {
+        let block = model.hovered.flatMap { model.map.blocks[$0] }
+        return Canvas { context, _ in
+            if let block {
+                MapPaint.highlight(Path(geometry.rect(for: block).insetBy(dx: 0.5, dy: 0.5)), in: context)
+            }
         }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            if case .active(let point) = phase { model.hovered = geometry.hit(point, in: model.map.layout)?.id }
+        }
+        .onTapGesture { point in click(geometry.hit(point, in: model.map.layout), at: point) }
+        .onDrag { model.dragProvider(for: block?.node) } preview: {
+            Text(block?.node.flatMap { model.snapshot?.info($0)?.name } ?? "")
+        }
+        .contextMenu {
+            if let id = block?.node { NodeMenu(model: model, id: id) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Bar map. Use the list to browse.")
     }
 
-    private func label(_ text: String, in rect: CGRect, on context: GraphicsContext, color: Color) {
-        guard rect.width > 34 else { return }
-        var clipped = context
-        clipped.clip(to: Path(rect.insetBy(dx: 4, dy: 0)))
-        clipped.draw(Text(text).font(.system(size: 11)).foregroundStyle(color),
-                     at: CGPoint(x: rect.minX + 7, y: rect.midY), anchor: .leading)
-    }
-
-    private func click(_ block: MapBlock?, at point: CGPoint, _ size: CGSize) {
+    private func click(_ block: MapBlock?, at point: CGPoint) {
         if point.y >= size.height - rowHeight { return model.goUp() }
         guard let block, let id = block.node else { return }
         if block.kind == .folder { model.enter(id) } else { model.askAbout(id) }

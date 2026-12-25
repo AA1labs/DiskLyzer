@@ -70,11 +70,11 @@ private struct AppRow: View {
                 AppIcon(path: app.path, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).lineLimit(1).truncationMode(.middle)
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(detail).font(.caption).foregroundStyle(Palette.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 6)
                 Text(model.sizes[app.path].map { Format.bytes($0) } ?? "")
-                    .monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                    .monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
             }
             .contentShape(Rectangle())
         }

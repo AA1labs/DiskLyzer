@@ -14,7 +14,7 @@ struct AboutView: View {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
             Text("DiskLyzer").font(.title.weight(.light))
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
             ScrollView {
                 Text(notices).font(.caption).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

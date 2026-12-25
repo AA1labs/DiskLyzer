@@ -70,7 +70,7 @@ private struct SuggestionRow: View {
         let verdictTitle = verdict?.title ?? "Not recognised"
         return HStack(spacing: 6) {
             Image(systemName: verdict?.symbol ?? "questionmark.circle")
-                .foregroundStyle(verdict?.tint ?? .yellow)
+                .foregroundStyle(verdict?.tint ?? Palette.secondary)
                 .accessibilityLabel(verdictTitle)
                 .help(verdictTitle)
             VStack(alignment: .leading, spacing: 1) {
@@ -82,11 +82,11 @@ private struct SuggestionRow: View {
                 .accessibilityLabel("Show \(name)")
                 .help("Show in the list and map")
                 Text(item.path == "." ? "The folder asked about" : DisplayText.escaped(item.path))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .font(.caption).foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
             Text(Format.bytes(model.snapshot?.info(item.id)?.bytes ?? item.bytes))
-                .font(.callout).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                .font(.callout).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
         }
         .opacity(state.isGone ? 0.5 : 1)
     }
@@ -105,21 +105,21 @@ private struct SuggestionRow: View {
             ProgressView().controlSize(.small).accessibilityLabel("Working on \(name)")
         case .inTrash(let canUndo):
             HStack(spacing: 8) {
-                Text("In Trash").font(.caption).foregroundStyle(.secondary)
+                Text("In Trash").font(.caption).foregroundStyle(Palette.secondary)
                 Button("Undo") { Task { await model.undo([item.id]) } }
                     .controlSize(.small)
                     .disabled(!isFinished || !canUndo)
                     .accessibilityLabel("Undo moving \(name) to Trash")
             }
             .fixedSize()
-        case .deleted: Text("Deleted").font(.caption).foregroundStyle(.secondary)
-        case .removed: Text("Removed").font(.caption).foregroundStyle(.secondary)
+        case .deleted: Text("Deleted").font(.caption).foregroundStyle(Palette.secondary)
+        case .removed: Text("Removed").font(.caption).foregroundStyle(Palette.secondary)
         }
     }
 
     @ViewBuilder private func note(_ state: RowState) -> some View {
         if case .refused(let reason) = state {
-            Text(reason).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(reason).font(.caption).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         } else if let error = model.removal.errors[item.id] {
             Label(DisplayText.escaped(error), systemImage: "exclamationmark.triangle")
                 .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -138,7 +138,7 @@ struct AnswerFooter: View {
                 if list.missing > 0 {
                     Text("\(Format.count(list.missing, "suggestion")) \(list.missing == 1 ? "was" : "were") "
                          + "not found in this scan.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Palette.secondary)
                 }
                 all(list.items)
                 if model.removal.reminder == .turn(turn.id) { TrashReminder() }
@@ -153,6 +153,7 @@ struct AnswerFooter: View {
             Button("Move All to Trash (\(Format.bytes(model.removableBytes(removable))))") {
                 Task { await model.moveToTrash(removable.map(\.id), turn: turn.id) }
             }
+            .buttonStyle(.appProminent)
         } else if removable.isEmpty && items.count >= 2 && !restorable.isEmpty {
             Button("Undo All") { Task { await model.undo(items.map(\.id)) } }
         }
@@ -161,6 +162,6 @@ struct AnswerFooter: View {
 
 struct TrashReminder: View {
     var body: some View {
-        Text("Space is freed when you empty the Trash.").font(.caption).foregroundStyle(.secondary)
+        Text("Space is freed when you empty the Trash.").font(.caption).foregroundStyle(Palette.secondary)
     }
 }

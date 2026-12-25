@@ -37,7 +37,7 @@ struct ApplicationsView: View {
                 .accessibilityLabel("Back")
                 .disabled(uninstall.isRemoving)
             BreadcrumbBar(steps: [
-                .init(id: 0, title: "Disks and Folders") { model.showStart() },
+                .init(id: 0, title: AppModel.homeTitle) { model.showStart() },
                 .init(id: 1, title: "Applications") {}
             ])
             .disabled(uninstall.isRemoving)
@@ -51,10 +51,10 @@ struct ApplicationsView: View {
         if uninstall.unreadable {
             HStack {
                 Text("Some folders could not be read. Allow Full Disk Access to see everything.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondary)
                     .lineLimit(2)
                 Button("Settings") { SystemActions.openFullDiskAccessSettings() }
-                    .buttonStyle(.link)
+                    .buttonStyle(LinkStyle())
                     .accessibilityLabel("Open Full Disk Access Settings")
                 Spacer(minLength: 0)
             }

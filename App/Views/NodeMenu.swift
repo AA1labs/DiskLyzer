@@ -56,15 +56,15 @@ struct HoverCaption: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            if let block = model.map.layout.blocks.first(where: { $0.id == model.hovered }),
+            if let block = model.hovered.flatMap({ model.map.blocks[$0] }),
                let snapshot = model.snapshot {
                 if let id = block.node, let info = snapshot.info(id) {
                     Text("\(info.name)  \(model.sizeText(info))")
                     Text(snapshot.path(of: id) ?? "Path cannot be shown exactly")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Palette.secondary)
                 } else {
                     Text("Smaller objects")
-                    Text("Small files and folders, grouped").font(.caption).foregroundStyle(.secondary)
+                    Text("Small files and folders, grouped").font(.caption).foregroundStyle(Palette.secondary)
                 }
             }
         }

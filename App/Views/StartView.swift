@@ -8,7 +8,7 @@ struct StartView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Disks and Folders").font(.system(size: 28, weight: .light))
+                Text(AppModel.homeTitle).font(.system(size: 28, weight: .light))
                 if let error = model.scanError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
@@ -67,7 +67,7 @@ struct StartView: View {
                     .frame(width: 32).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Applications").font(.title3.weight(.light))
-                    Text("Uninstall apps and their files").foregroundStyle(.secondary)
+                    Text("Uninstall apps and their files").foregroundStyle(Palette.secondary)
                 }
                 Spacer()
                 Button("Open") { model.showApplications() }
@@ -84,10 +84,10 @@ struct StartView: View {
             Label("Full Disk Access is off", systemImage: "lock.shield")
             Text("Scanning still works, but some folders cannot be read, so their size shows as hidden space "
                  + "and they cannot be removed from the app.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open Full Disk Access Settings") { SystemActions.openFullDiskAccessSettings() }
-                .buttonStyle(.link)
+                .buttonStyle(LinkStyle())
         }
     }
 }
@@ -108,10 +108,10 @@ private struct VolumeRow: View {
                     Text(volume.name).font(.title3.weight(.light))
                     Spacer()
                     Text("\(Format.bytes(volume.free)) free of \(Format.bytes(volume.total))")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondary)
                 }
                 ProgressView(value: usedShare)
-                    .tint(usedShare > 0.9 ? .red : .accentColor)
+                    .tint(usedShare > 0.9 ? .red : Palette.secondary)
                     .accessibilityLabel("Used space")
                 if isScanned { ScanAge(model: model) }
             }
@@ -119,6 +119,7 @@ private struct VolumeRow: View {
                 FinishedScanButtons(model: model, url: volume.url, name: volume.name)
             } else {
                 Button("Scan") { model.scan(volume.url) }
+                    .buttonStyle(.appProminent)
                     .accessibilityLabel("Scan \(volume.name)")
             }
         }
@@ -141,7 +142,7 @@ private struct FolderRow: View {
                 HStack {
                     Text(name).font(.title3.weight(.light)).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Text(Format.bytes(model.snapshot?.info(0)?.bytes ?? 0)).foregroundStyle(.secondary)
+                    Text(Format.bytes(model.snapshot?.info(0)?.bytes ?? 0)).foregroundStyle(Palette.secondary)
                 }
                 ScanAge(model: model)
             }
@@ -157,7 +158,7 @@ private struct ScanAge: View {
     var body: some View {
         // The age keeps up while the screen stays open.
         TimelineView(.periodic(from: .now, by: 30)) { _ in
-            Text("Scanned \(Format.age(model.scannedAt))").font(.caption).foregroundStyle(.secondary)
+            Text("Scanned \(Format.age(model.scannedAt))").font(.caption).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -172,6 +173,7 @@ private struct FinishedScanButtons: View {
             Button("Rescan") { model.scan(url) }
                 .accessibilityLabel("Rescan \(name)")
             Button("Open") { model.showResults() }
+                .buttonStyle(.appProminent)
                 .accessibilityLabel("Open the finished scan of \(name)")
         }
     }

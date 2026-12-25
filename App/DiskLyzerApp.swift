@@ -43,18 +43,20 @@ struct DiskLyzerApp: App {
                 Button("Forward") { model.goForward() }.keyboardShortcut("]")
                 Button("Enclosing Folder") { model.goUp() }.keyboardShortcut(.upArrow)
                 Divider()
-                Button("Disks and Folders") { model.showStart() }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Button(AppModel.homeTitle) { model.showStart() }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Rescan") { model.rescan() }.keyboardShortcut("r")
                     .disabled(model.scanning != nil)
             }
         }
         Window("About DiskLyzer", id: "about") {
             AboutView().preferredColorScheme(.dark)
+                .appLook()
                 .background(Palette.window)
         }
         .windowResizability(.contentSize)
         Settings {
             SettingsView(ask: model.ask).preferredColorScheme(.dark)
+                .appLook()
                 .scrollContentBackground(.hidden)
                 .background(Palette.window)
         }
@@ -96,6 +98,7 @@ struct RootView: View {
             }
         }
         .background(Palette.window)
+        .appLook()
         .sheet(isPresented: $model.collector.isReviewing) { ReviewSheet(model: model) }
         .alert("Let Codex read your files?", isPresented: $model.ask.needsCodexConsent) {
             Button("Allow Codex") { model.ask.giveCodexConsent() }
@@ -103,5 +106,14 @@ struct RootView: View {
         } message: {
             Text(AskModel.codexWarning)
         }
+    }
+}
+
+extension View {
+    /// The colours and buttons of every window. A third, faint level keeps system fills faint.
+    func appLook() -> some View {
+        foregroundStyle(Palette.text, Palette.secondary, Color.white.opacity(0.25))
+            .tint(Palette.accent)
+            .buttonStyle(.app)
     }
 }

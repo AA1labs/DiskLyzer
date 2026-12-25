@@ -5,6 +5,7 @@ import AppKit
 /// It never removes anything and never starts a CLI.
 @MainActor enum DebugStates {
     static func apply(to model: AppModel) {
+        hideWhenShooting()
         guard let state = LaunchOptions.value("--ui") else { return announce(model) }
         if state == "scanning" || state == "waiting" {
             model.showSampleScan(waiting: state == "waiting")
@@ -19,6 +20,7 @@ import AppKit
             }
             try? await Task.sleep(for: .seconds(1))
             resize()
+            hideWhenShooting()
             if LaunchOptions.value("--focus") == "list" { focusList() }
             announce(model)
         }
@@ -36,14 +38,15 @@ import AppKit
             }
         case "list-filled":
             for info in model.map.problems { model.collect(info.id) }
-        case "problem-collapsed": model.tab = .problems
+        case "problem-collapsed": model.tab = .toFree
         case "problem-expanded":
-            model.tab = .problems
+            model.tab = .toFree
             model.selection = flagged?.id
         case "problem-protected":
-            model.tab = .problems
+            model.tab = .toFree
             model.selection = model.map.problems.first { model.refusal(for: $0.id) != nil }?.id
-        case "problems": model.tab = .problems
+        case "problems": model.tab = .toFree
+        case "all": model.tab = .all
         case "ask", "chat-empty", "chat-hidden":
             guard let flagged else { return }
             model.askAbout(flagged.id)
@@ -86,10 +89,17 @@ import AppKit
         window.setContentSize(size == "min" ? window.contentMinSize : NSSize(width: 1240, height: 800))
     }
 
+    /// A window that is only drawn into a file need not be seen.
+    private static func hideWhenShooting() {
+        guard LaunchOptions.value("--shot") != nil else { return }
+        for window in NSApp.windows { window.alphaValue = 0 }
+    }
+
     /// `--shot <file.png>` draws the window into a file, which needs no screen recording permission.
     private static func save() {
         guard let file = LaunchOptions.value("--shot"),
-              let view = NSApp.windows.first(where: \.isVisible)?.contentView?.superview,
+              let window = NSApp.windows.first(where: \.isVisible),
+              let view = (window.attachedSheet ?? window).contentView?.superview,
               let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: image)
         do {
@@ -105,6 +115,8 @@ import AppKit
             save()
             let numbers = NSApp.windows.filter(\.isVisible).map { "\($0.windowNumber)" }.joined(separator: " ")
             FileHandle.standardError.write(Data("WINDOWS \(numbers)\n".utf8))
+            // Quits as soon as the picture is made.
+            if LaunchOptions.value("--shot") != nil { exit(0) }
         }
     }
 }

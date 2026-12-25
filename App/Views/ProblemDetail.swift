@@ -22,7 +22,7 @@ struct ProblemDetail: View {
             fact("Location", problem.location.map(DisplayText.escaped) ?? "Path cannot be shown exactly")
             Text("\(Format.bytes(info.bytes)), \(Format.count(info.fileCount, "file")), "
                  + "changed \(Format.age(info.modified))")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             actions(state)
             note(state)
@@ -35,7 +35,7 @@ struct ProblemDetail: View {
 
     private func fact(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(Palette.secondary)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -79,7 +79,7 @@ struct ProblemDetail: View {
 
     @ViewBuilder private func note(_ state: RowState) -> some View {
         if case .refused(let reason) = state {
-            Text(reason).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(reason).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         } else if let error = model.removal.errors[info.id] {
             Label(DisplayText.escaped(error), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)

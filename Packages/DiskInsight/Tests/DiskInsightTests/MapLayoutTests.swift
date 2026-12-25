@@ -48,7 +48,6 @@ let sample = TreeSource(rootBytes: 1000, [
             for (a, b) in zip(ring, ring.dropFirst()) { #expect(a.end <= b.start + 1e-9) }
         }
         #expect(Set(blocks.map(\.id)).count == blocks.count)
-        #expect(blocks.allSatisfy { $0.hue >= 0 && $0.hue < 1 })
     }
 
     @Test func smallChildrenAndLooseBytesMergeAtEndOfParent() throws {

@@ -13,7 +13,7 @@ struct UninstallFooter: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.summaryText).monospacedDigit()
                         if model.needsPassword {
-                            Text("macOS will ask for your password.").font(.caption).foregroundStyle(.secondary)
+                            Text("macOS will ask for your password.").font(.caption).foregroundStyle(Palette.secondary)
                         }
                     }
                     Spacer()
@@ -22,6 +22,7 @@ struct UninstallFooter: View {
                             .accessibilityLabel(model.isRemoving ? "Moving" : "Looking for files")
                     }
                     Button("Move to Trash") { Task { await model.moveToTrash() } }
+                        .buttonStyle(.appProminent)
                         .disabled(!model.canMove)
                         .fixedSize()
                 }

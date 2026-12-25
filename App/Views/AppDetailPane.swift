@@ -18,7 +18,7 @@ struct AppDetailPane: View {
             OutcomeView(model: model, outcome: outcome)
         } else {
             Text("Tick apps to see what would be removed with them.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
                 .multilineTextAlignment(.center)
                 .padding(20)
         }
@@ -35,12 +35,12 @@ private struct GroupRows: View {
             Text(DisplayText.escaped(group.app.name)).font(.title3.weight(.light)).lineLimit(1)
             Spacer()
             Text(model.sizes[group.app.path].map { Format.bytes($0) } ?? "")
-                .monospacedDigit().foregroundStyle(.secondary)
+                .monospacedDigit().foregroundStyle(Palette.secondary)
         }
         .padding(.top, 10)
         .contextMenu { Button("Show in Finder") { SystemActions.reveal(group.app.path) } }
         Text("The app itself, in \(Self.location(group.app.path))")
-            .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            .font(.caption).foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
         ForEach(group.certain) { ItemLine(model: model, item: $0) }
         section("Possibly related", group.possible)
         section("Needs an administrator, not removed", group.admin)
@@ -49,7 +49,7 @@ private struct GroupRows: View {
 
     @ViewBuilder private func section(_ title: String, _ items: [RelatedItem]) -> some View {
         if !items.isEmpty {
-            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
+            Text(title).font(.callout.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 8)
             ForEach(items) { ItemLine(model: model, item: $0) }
         }
     }
@@ -88,12 +88,12 @@ private struct ItemLine: View {
                 Text(DisplayText.escaped((item.path as NSString).lastPathComponent))
                     .lineLimit(1).truncationMode(.middle)
                 Text("\(item.kind.label) · \(GroupRows.location(item.path))")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .font(.caption).foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
                 Text(DisplayText.escaped(item.reason))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
-            Text(Format.bytes(item.bytes)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            Text(Format.bytes(item.bytes)).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
         }
         .contentShape(Rectangle())
     }
@@ -108,7 +108,7 @@ private struct OutcomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(outcome.title).font(.title3.weight(.light)).fixedSize(horizontal: false, vertical: true)
                 if !outcome.restored && outcome.apps + outcome.files > 0 {
-                    Text("Space is freed when you empty the Trash.").foregroundStyle(.secondary)
+                    Text("Space is freed when you empty the Trash.").foregroundStyle(Palette.secondary)
                     Button("Undo") { Task { await model.undo() } }
                         .disabled(model.lastRemovedAt == nil || model.isRemoving)
                 }

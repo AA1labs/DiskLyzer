@@ -30,8 +30,6 @@ public struct MapBlock: Identifiable, Hashable, Sendable {
     public let start: Double
     public let end: Double
     public let kind: Kind
-    /// 0..<1, from the middle of the span.
-    public let hue: Double
 
     init(node: UInt32?, parent: UInt32, depth: Int, start: Double, end: Double, kind: Kind) {
         self.id = node.map { "\($0)" } ?? "smaller-\(parent)"
@@ -41,6 +39,5 @@ public struct MapBlock: Identifiable, Hashable, Sendable {
         self.start = start
         self.end = end
         self.kind = kind
-        self.hue = ((start + end) / 2).truncatingRemainder(dividingBy: 1)
     }
 }

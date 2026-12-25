@@ -11,10 +11,10 @@ struct CollectorBar: View {
         VStack(alignment: .leading, spacing: 4) {
             if !model.isComplete {
                 Label("Review List: \(AppModel.unavailableReason)", systemImage: "text.badge.plus")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondary)
             } else if collector.collection.items.isEmpty {
                 Label("Review List is empty", systemImage: "text.badge.plus")
-                    .foregroundStyle(isTargeted ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isTargeted ? Palette.text : Palette.secondary)
             } else {
                 filled
             }
@@ -54,9 +54,10 @@ struct CollectorBar: View {
             Spacer()
             Button("Clear") { model.collector.clear() }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
                 .accessibilityLabel("Clear Review List")
             Button("Review...") { model.openReview() }
+                .buttonStyle(.appProminent)
         }
     }
 }

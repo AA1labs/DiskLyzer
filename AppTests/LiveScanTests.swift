@@ -147,7 +147,7 @@ import Testing
         live.model.viewMode = .bars
         let modules = try live.id("node_modules", under: project)
         live.model.selection = modules
-        #expect(live.model.map.problems.isEmpty && live.model.map.flagged.isEmpty)
+        #expect(live.model.map.problems.isEmpty && live.model.map.verdicts.isEmpty)
         await live.finish()
         #expect(live.model.screen == .browser && live.model.navigation.current == project)
         #expect(live.model.selection == modules && live.model.viewMode == .bars)

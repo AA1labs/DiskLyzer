@@ -5,7 +5,7 @@ import Observation
 
 @Observable @MainActor final class AppModel {
     enum Screen { case start, browser, applications }
-    enum Tab: String, CaseIterable { case all = "All", problems = "Problems" }
+    enum Tab: String, CaseIterable { case toFree = "To free", all = "All folders" }
     enum ViewMode: String, CaseIterable { case sunburst = "Sunburst", bars = "Bars" }
     typealias ScanFunction = @Sendable (URL, ScanControl) -> AsyncThrowingStream<ScanUpdate, Error>
 
@@ -43,8 +43,14 @@ import Observation
     /// True once `snapshot` is the whole tree. Until then nothing may be removed or sent.
     private(set) var isComplete = false
     private var scanNumber = 0
-    var tab = Tab.all {
-        didSet { if tab != oldValue { expandedProblem = nil } }
+    /// Nil until the user picks one, and again for a new scan.
+    private var pickedTab: Tab?
+    var tab: Tab {
+        get { pickedTab ?? .toFree }
+        set {
+            if newValue != tab { expandedProblem = nil }
+            pickedTab = newValue
+        }
     }
     /// The problem row that shows its details. It follows the selection.
     var expandedProblem: ExpandedProblem?
@@ -52,7 +58,11 @@ import Observation
     var lookInsideTarget: NodeID?
     var viewMode = ViewMode.sunburst
     /// The block id under the pointer, shared by the map and the list.
-    var hovered: String?
+    let hover = HoverState()
+    var hovered: String? {
+        get { hover.id }
+        set { hover.move(to: newValue) }
+    }
     /// The list selection, which "Collect Selected" acts on.
     var selection: NodeID? {
         didSet { if selection != oldValue { expandSelection() } }
@@ -152,6 +162,7 @@ import Observation
         scanError = nil
         navigation = Navigation()
         map = MapData()
+        pickedTab = nil
         hovered = nil
         selection = nil
         expandedProblem = nil

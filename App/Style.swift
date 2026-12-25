@@ -3,32 +3,41 @@ import DiskInsight
 import SwiftUI
 
 enum Palette {
-    static let window = Color(red: 0x2B / 255, green: 0x2C / 255, blue: 0x31 / 255)
-    static let separator = Color.black.opacity(0.35)
-    static let file = Color(white: 0x7A / 255)
-    static let smaller = Color(red: 0x3E / 255, green: 0x3F / 255, blue: 0x44 / 255)
+    static let window = Color(hex: 0x20252B)
+    static let panel = Color(hex: 0x282E35)
+    static let separator = Color(hex: 0x15191D)
+    static let text = Color(hex: 0xEDF1F4)
+    static let secondary = Color(hex: 0xAAB4BE)
+    /// Text on the light and the flagged colours.
+    static let ink = Color(hex: 0x1B2025)
+    static let safe = Color(hex: 0x5CCBAA)
+    static let checkFirst = Color(hex: 0xF0B955)
+    /// The stripes on `checkFirst`, so that colour is not the only signal.
+    static let stripe = Color(hex: 0xB9862F)
+    /// What is not flagged, alternating by depth.
+    static let plain = Color(hex: 0x454E59)
+    static let plainDeeper = Color(hex: 0x39414B)
+    static let button = Color(hex: 0x343C45)
+    static let buttonHover = Color(hex: 0x414B56)
+    static let buttonPressed = Color(hex: 0x2A3138)
+    static let lightPressed = Color(hex: 0xC9D0D7)
+    static let destructive = Color(hex: 0xFFABA4)
+    /// Selection, checkboxes and pickers, in place of the system's blue. White on it reads well.
+    static let accent = Color(hex: 0x66788C)
     static let hidden = Color(red: 0.62, green: 0.42, blue: 0.86)
     static let free = Color(white: 0.55)
-    static let sheet = Color(red: 0x2F / 255, green: 0x30 / 255, blue: 0x35 / 255)
-    /// The breadcrumb's first segment, and the others.
-    static let home = Color(red: 0x3F / 255, green: 0x68 / 255, blue: 0xB8 / 255)
-    static let crumb = Color(red: 0x42 / 255, green: 0x47 / 255, blue: 0x52 / 255)
-    static let field = Color(red: 0x22 / 255, green: 0x23 / 255, blue: 0x27 / 255)
+    static let sheet = Color(hex: 0x2A3038)
+    static let field = Color(hex: 0x1B2025)
     static let bubble = Color.white.opacity(0.08)
     static let code = Color.black.opacity(0.25)
 
-    /// Vivid hues by angle, lighter with depth.
-    static func color(hue: Double, depth: Int) -> Color {
-        let step = Double(max(depth - 1, 0))
-        return Color(hue: hue, saturation: max(0.36, 0.76 - 0.07 * step), brightness: min(0.98, 0.88 + 0.02 * step))
-    }
+    static func plain(depth: Int) -> Color { depth % 2 == 1 ? plain : plainDeeper }
+}
 
-    static func color(_ block: MapBlock) -> Color {
-        switch block.kind {
-        case .folder: color(hue: block.hue, depth: block.depth)
-        case .file: file
-        case .smaller: smaller
-        }
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255)
     }
 }
 
@@ -84,9 +93,9 @@ extension Verdict {
 
     var tint: Color {
         switch self {
-        case .safe: .green
-        case .checkFirst: .orange
-        case .keep: .secondary
+        case .safe: Palette.safe
+        case .checkFirst: Palette.checkFirst
+        case .keep: Palette.secondary
         }
     }
 }

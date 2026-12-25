@@ -49,6 +49,47 @@ extension AppModel {
         return rows
     }
 
+    static let homeTitle = "All disks"
+
+    /// The path to the folder shown, from the start screen.
+    var pathTitles: [String] { [Self.homeTitle] + breadcrumb.map(title) }
+
+    /// The list shows all folders until there is something to free.
+    var shownTab: Tab { isComplete ? tab : .all }
+
+    // MARK: Freeing
+
+    func problemRows(_ verdict: Verdict) -> [NodeInfo] {
+        problemRows.filter { $0.flaggedVerdict == verdict }
+    }
+
+    /// The Safe items that can go to the Trash now.
+    var safeToMove: [NodeID] {
+        let safe = map.problems.filter { $0.flaggedVerdict == .safe }
+        return removable(safe.compactMap { map.items[$0.id] }).map(\.id)
+    }
+
+    /// What "Move All to Trash" moved from below the folder shown and can still bring back.
+    var safeToUndo: [NodeID] {
+        removal.movedSafe.filter { canUndo($0) && base?.ancestors(of: $0).contains(map.node) == true }
+    }
+
+    func moveAllSafe() async {
+        let ids = safeToMove
+        guard !ids.isEmpty else { return }
+        await moveToTrash(ids)
+        let known = removal.movedSafe.filter { removal.records[$0] != nil }
+        removal.movedSafe = known + ids.filter { removal.records[$0]?.method == .trash && !known.contains($0) }
+    }
+
+    func undoAllSafe() async { await undo(safeToUndo) }
+
+    /// Why a listed item was not, or cannot be, moved.
+    func removalNote(_ info: NodeInfo) -> String? {
+        if let item = map.items[info.id], case .refused(let reason) = rowState(item) { return reason }
+        return removal.errors[info.id]
+    }
+
     var looksInside: Bool {
         get { lookInsideTarget == target }
         set { lookInsideTarget = newValue ? target : nil }
@@ -58,7 +99,7 @@ extension AppModel {
         // Removing an item clears the selection, but its row stays to offer Undo.
         if selection == nil, let expanded = expandedProblem, removal.records[expanded.info.id] != nil { return }
         guard selection != expandedProblem?.info.id else { return }
-        expandedProblem = tab == .problems ? selection.flatMap(expansion) : nil
+        expandedProblem = shownTab == .toFree ? selection.flatMap(expansion) : nil
     }
 
     func toggleProblem(_ id: NodeID) {
@@ -67,11 +108,8 @@ extension AppModel {
 
     private func expansion(_ id: NodeID) -> ExpandedProblem? {
         guard let snapshot, let info = snapshot.info(id) else { return nil }
-        let path = snapshot.path(of: id)
-        let location = path.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        let item = SuggestedItem(
-            id: id, trail: snapshot.ancestors(of: id), name: info.name, path: location ?? info.name,
-            bytes: info.bytes, verdict: info.assessment?.verdict)
+        let item = SuggestedItem(info, in: snapshot)
+        let location = snapshot.path(of: id).map { ($0 as NSString).abbreviatingWithTildeInPath }
         let index = map.problems.firstIndex { $0.id == id } ?? map.problems.count
         return ExpandedProblem(item: item, info: info, index: index, location: location)
     }

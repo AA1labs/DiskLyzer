@@ -48,13 +48,49 @@ public struct SunburstGeometry: Sendable {
         let dy = point.y - centre.y
         let distance = hypot(dx, dy)
         if distance < holeRadius { return .centre }
-        var fraction = Double(atan2(dy, dx)) / (2 * .pi) + 0.25
-        if fraction < 0 { fraction += 1 }
+        let fraction = fraction(of: point)
         let found = layout.blocks.first { block in
             let (inner, outer) = radii(depth: block.depth)
             return distance >= inner && distance < outer && fraction >= block.start && fraction < block.end
         }
         return found.map(Hit.block) ?? .none
+    }
+
+    /// Where horizontal text of `size` sits wholly on `block`, or nil where it would stick out.
+    public func labelPoint(for size: CGSize, on block: MapBlock, padding: CGFloat = 3) -> CGPoint? {
+        let (inner, outer) = radii(depth: block.depth)
+        let middle = angle((block.start + block.end) / 2)
+        let radius = (inner + outer) / 2
+        let point = CGPoint(x: centre.x + radius * cos(middle), y: centre.y + radius * sin(middle))
+        let box = CGRect(origin: point, size: .zero)
+            .insetBy(dx: -size.width / 2 - padding, dy: -size.height / 2 - padding)
+        // The hole side is nearest at one point of the box, the rim side at one of its corners.
+        let nearest = hypot(min(max(centre.x, box.minX), box.maxX) - centre.x,
+                            min(max(centre.y, box.minY), box.maxY) - centre.y)
+        guard nearest >= inner else { return nil }
+        let span = block.end - block.start
+        let fits = outline(of: box).allSatisfy { edge in
+            guard hypot(edge.x - centre.x, edge.y - centre.y) <= outer else { return false }
+            let past = (fraction(of: edge) - block.start + 1).truncatingRemainder(dividingBy: 1)
+            return span >= 1 - 1e-9 || past <= span
+        }
+        return fits ? point : nil
+    }
+
+    /// Points along the edges, close enough that none can slip past a neighbour unnoticed.
+    private func outline(of box: CGRect) -> [CGPoint] {
+        (0...8).flatMap { step in
+            let x = box.minX + box.width * CGFloat(step) / 8
+            let y = box.minY + box.height * CGFloat(step) / 8
+            return [CGPoint(x: x, y: box.minY), CGPoint(x: x, y: box.maxY),
+                    CGPoint(x: box.minX, y: y), CGPoint(x: box.maxX, y: y)]
+        }
+    }
+
+    /// Clockwise from 12 o'clock, 0..<1.
+    private func fraction(of point: CGPoint) -> Double {
+        let turn = Double(atan2(point.y - centre.y, point.x - centre.x)) / (2 * .pi) + 0.25
+        return turn < 0 ? turn + 1 : turn
     }
 
     private func angle(_ fraction: Double) -> CGFloat {

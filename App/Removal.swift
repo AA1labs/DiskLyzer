@@ -22,6 +22,8 @@ struct RemovalLog {
     var movedAt: [NodeID: ContinuousClock.Instant] = [:]
     /// Each move to Trash, oldest first.
     var moves: [[NodeID]] = []
+    /// What "Move All to Trash" has moved, for "Undo All".
+    var movedSafe: [NodeID] = []
     /// The move the bar above the collector offers to undo.
     var announced: [NodeID]?
     var reminder: Reminder?
@@ -63,7 +65,9 @@ extension AppModel {
             return above.method == .trash ? .inTrash(canUndo: false) : .deleted
         }
         guard snapshot?.info(item.id) != nil else { return .removed }
-        return refusal(for: item.id).map(RowState.refused) ?? .available
+        // Listed problems were checked when the map was made. Moving them checks again.
+        let reason = map.items[item.id] != nil ? map.refusals[item.id] : refusal(for: item.id)
+        return reason.map(RowState.refused) ?? .available
     }
 
     /// Why the item cannot be removed, by the collector's own rules.

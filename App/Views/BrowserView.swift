@@ -23,6 +23,7 @@ struct BrowserView: View {
                 VStack(spacing: 0) {
                     notices
                     map
+                    MapLegend()
                     TrashBar(model: model)
                     CollectorBar(model: model)
                 }
@@ -59,9 +60,9 @@ struct BrowserView: View {
         }
         if let count = model.snapshot?.unreadableCount, count > 0 {
             HStack {
-                Text("\(Format.count(count, "folder")) could not be read.").foregroundStyle(.secondary)
+                Text("\(Format.count(count, "folder")) could not be read.").foregroundStyle(Palette.secondary)
                 Button("Full Disk Access Settings") { SystemActions.openFullDiskAccessSettings() }
-                    .buttonStyle(.link)
+                    .buttonStyle(LinkStyle())
             }
             .font(.callout)
             .padding(.top, 8)
@@ -105,9 +106,11 @@ private struct TopBar: View {
     }
 
     private var breadcrumb: some View {
-        let folders = model.breadcrumb.enumerated().map { index, info in
-            BreadcrumbBar.Step(id: index + 1, title: model.title(of: info)) { model.enter(info.id) }
-        }
-        return BreadcrumbBar(steps: [.init(id: 0, title: "Disks and Folders") { model.showStart() }] + folders)
+        let trail = model.breadcrumb
+        return BreadcrumbBar(steps: model.pathTitles.enumerated().map { index, title in
+            BreadcrumbBar.Step(id: index, title: title) {
+                if index == 0 { model.showStart() } else { model.enter(trail[index - 1].id) }
+            }
+        })
     }
 }

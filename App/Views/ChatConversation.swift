@@ -74,7 +74,7 @@ private struct TurnView: View {
             question
             if let opinion = turn.opinion {
                 Text("AI opinion from \(turn.provider.label): \(Self.title(opinion))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Palette.secondary)
             }
             let answer = turn.shownAnswer
             let segments = turn.shownSegments
@@ -128,7 +128,7 @@ private struct CopyButton: View {
                 .font(.caption)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Palette.secondary)
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))

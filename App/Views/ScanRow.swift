@@ -14,6 +14,7 @@ struct ScanRow: View {
                 Image(systemName: symbol).font(.system(size: 30, weight: .light)).accessibilityHidden(true)
                 figures
                 Button("Open") { model.openChart() }
+                    .buttonStyle(.appProminent)
                     .keyboardShortcut(.defaultAction)
                     .focused($isOpenFocused)
                     .disabled(!model.canOpenChart)

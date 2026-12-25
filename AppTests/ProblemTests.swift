@@ -31,7 +31,7 @@ private final class FakeAssistant: Sendable {
     model.scan(fixture.root)
     await model.scanTask?.value
     await model.layoutTask?.value
-    model.tab = .problems
+    model.tab = .toFree
     return model
 }
 

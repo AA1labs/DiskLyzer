@@ -1,5 +1,6 @@
 import DiskEngine
 import DiskInsight
+import Foundation
 
 /// A proposed item that the scan knows. Everything comes from the scan.
 struct SuggestedItem: Identifiable, Sendable {
@@ -10,6 +11,15 @@ struct SuggestedItem: Identifiable, Sendable {
     let path: String
     let bytes: UInt64
     let verdict: Verdict?
+}
+
+extension SuggestedItem {
+    /// A listed item of `snapshot`, shown by its full path.
+    init(_ info: NodeInfo, in snapshot: DiskSnapshot) {
+        let location = snapshot.path(of: info.id).map { ($0 as NSString).abbreviatingWithTildeInPath }
+        self.init(id: info.id, trail: snapshot.ancestors(of: info.id), name: info.name,
+                  path: location ?? info.name, bytes: info.bytes, verdict: info.assessment?.verdict)
+    }
 }
 
 /// The proposals of one answer, in the order the answer makes them.

@@ -24,6 +24,7 @@ struct PromptPreview: View {
                     dismiss()
                     send()
                 }
+                .buttonStyle(.appProminent)
             }
         }
         .padding(18)

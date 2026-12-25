@@ -24,7 +24,8 @@ struct OptionalVerdictBadge: View {
         if let verdict {
             VerdictBadge(verdict: verdict)
         } else {
-            Label("Not recognised", systemImage: "questionmark.circle").font(.caption).foregroundStyle(.yellow)
+            Label("Not recognised", systemImage: "questionmark.circle").font(.caption)
+                .foregroundStyle(Palette.secondary)
         }
     }
 }

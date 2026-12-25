@@ -25,7 +25,7 @@ the whole scan. Escape cancels. The list keeps its order while the pointer is ov
 read first. If you do nothing, the chart opens when the scan has finished.
 
 The chart fills in while you look at it, with sizes that may still grow marked "so far". Removing, the Review
-List, Problems flags and asking Claude or Codex are available when the scan finishes. **Cancel** discards what
+List, safety flags and asking Claude or Codex are available when the scan finishes. **Cancel** discards what
 was read. Going back to the start screen keeps the scan running, and afterwards keeps the finished scan:
 **Open** shows it again where you left it, until you scan something else or quit.
 
@@ -33,8 +33,11 @@ was read. Going back to the start screen keeps the scan running, and afterwards 
 
 - Click a segment to enter a folder and the centre to go up. Right-click for Ask, Add to Review List, Reveal in Finder,
   Open in Terminal and Copy Path.
-- **Problems** lists flagged folders. "Safe" is a recommendation from names and markers, not a guarantee.
-  Select a row to see why it is listed, what removing it does and where it is, with **Analyze** (asks Claude
+- On the map, green is safe to remove, striped amber is worth checking first and grey is not flagged. "Safe" is
+  a recommendation from names and markers, not a guarantee.
+- **To free** lists the flagged folders in two groups. **Move All to Trash** acts on the Safe group only, and
+  **Undo All** puts it back. **All folders** lists everything in the folder shown.
+  Select a flagged row to see why it is listed, what removing it does and where it is, with **Analyze** (asks Claude
   or Codex about that folder), **Move to Trash** and **Show in Chart**. Selecting a row sends nothing.
 - Right-click > **Move to Trash** moves an item at once. **Undo** in the bar, or Command-Z, puts it back.
 - Drag items to the Review List under the chart, then **Review...**. Move to Trash is the default and acts
