@@ -16,7 +16,14 @@ struct ChatConversation: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if turns.isEmpty { quickQuestions }
+                if turns.isEmpty {
+                    quickQuestions
+                    if subject.canEditQuestions {
+                        Button("Edit Questions...") { model.questions.isEditing = true }
+                            .buttonStyle(LinkStyle())
+                            .font(.callout)
+                    }
+                }
                 ForEach(turns) { TurnView(model: model, node: subject.node, turn: $0) }
             }
             .padding(14)
@@ -43,25 +50,14 @@ struct ChatConversation: View {
     private var quickQuestions: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(subject.questions, id: \.self) { quick in
-                Button { subject.ask(quick.text, lookInside: lookInside) } label: {
-                    Text(quick.title).frame(maxWidth: .infinity, alignment: .leading)
+                Button { subject.ask(quick, lookInside: lookInside) } label: {
+                    Text(quick).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
         .controlSize(.large)
         .disabled(model.ask.isRunning || subject.unavailable != nil)
         .help(subject.unavailable ?? "")
-    }
-}
-
-extension QuickQuestion {
-    var shortText: String {
-        switch self {
-        case .whatIsThis: "What is this?"
-        case .safeToDelete: "Safe to delete?"
-        case .whatUsesIt: "What uses it?"
-        case .howToRestore: "How to get it back?"
-        }
     }
 }
 

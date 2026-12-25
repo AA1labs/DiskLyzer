@@ -70,7 +70,7 @@ A native Mac app that shows where disk space went in a DaisyDisk-style sunburst,
 1. **Start:** mounted volumes with used and free space, plus Choose Folder. If Full Disk Access is missing, explain the effect and link to the setting. Scanning still works without it.
    - Scanning happens here. The disk's row (or a row for the chosen folder) shows size found, item count, the folder being read, an indeterminate progress bar and Cancel. Other scans are disabled meanwhile. A stuck folder adds "Waiting for..." with Skip and Finish.
    - Under the row, a live list of the root's folders, largest first, with the size so far and a state: still reading (spinner), finished (tick) or "Waiting" while nothing in it has been read. It appears as soon as the root is listed, is sorted again at most once a second, keeps its order while the pointer is over it and scrolls within a fixed area. Each row is one button with a chevron, hover and pressed states and a spoken label, under the line "Click a folder to explore while scanning".
-   - Clicking a folder opens the chart inside it; Open beside Cancel opens it at the root and is the default button once it can; Escape cancels. Left alone, the chart opens by itself when the scan finishes. Cancel or failure returns here and discards what was read. Rescan uses the same row and does not keep the previous result.
+   - Clicking a folder opens the chart inside it; Open beside Cancel opens it at the root and is the default button once it can; Escape cancels. Left alone, the chart opens by itself when the scan finishes. Cancel or failure returns here, discards what was read and brings the remembered scan back. Rescan uses the same row.
    - Going back here during a scan keeps it running. Someone who opened the chart early is never moved when the scan ends: they stay on the chart, or here with the finished row.
    - Going back here keeps the last finished scan. Its row shows its age, Open and Rescan.
 2. **Map:** dark theme. The centre shows the current folder's size.
@@ -97,6 +97,16 @@ Right-click offers Ask, Add to or Remove from Review List, Reveal in Finder, Ope
 - Until the scan is complete nothing can be removed, collected, reviewed, dragged or sent to Claude or Codex. The controls say "Available when the scan finishes", and the model refuses the actions too. Problems, verdict badges, hidden space and free space appear only when complete.
 
 At volume level the list also shows free space, purgeable space and "hidden space" (used space the scan could not account for).
+
+## Remembered scan
+
+- The last finished scan is saved when it completes and again, a moment later, after items are removed or put back. Quitting finishes a pending save. It is loaded in the background at launch, and the app stays on the start screen. A scan started meanwhile wins.
+- One binary file (`DiskEngine/Remembered`): magic, format version, root path, scan start, finish date, unreadable count, volume figures, devices with their volume UUIDs, category names, nodes, names, candidates and a SHA-256 over all of it. Removed nodes are not written. The format version must be raised when the meaning of flags, marks, categories or rules changes, and a test pins the raw values.
+- The file is not trusted: sizes are checked before use and the tree must be one that a scan could have made. A wrong or old file is ignored and may be overwritten.
+- Device numbers are found again by volume UUID. An unknown volume gets a number no file has. Only local volumes are asked, so a scan of a network volume is not offered again. A scan whose root is gone or is another folder is not offered.
+- A loaded snapshot is marked as remembered, and the mark goes with every collected item. `Cleaner` then requires the contents to be unchanged before a move to the Trash too, so no screen can skip it.
+- The chart uses the volume figures saved with the scan, plus what was deleted for good from it.
+- Folder mode 0700, file 0600, excluded from backups, written beside the file and renamed over it.
 
 ## Scanner
 
@@ -150,7 +160,7 @@ Leech's name and marker rules are ported, including its protection for Git check
 
 - Runs only when the user presses Ask. A provider picker remembers the last choice.
 - Quick questions: What is this? Safe to delete? What uses it? How do I get it back? A text field takes free questions and follow-ups.
-- The prompt contains the path, size, dates, local verdict and reason, the largest children by name and size, and up to 20 flagged folders inside it with their relative path, size, category and local verdict. The exact text can be viewed before sending.
+- The prompt contains the path, size, dates, local verdict and reason, the largest children by name and size, and up to 20 flagged folders inside it with their relative path, size, category and local verdict. The chat is about the picked row, or the open folder, and the user can edit the quick questions.
 - Answers stream in and can be cancelled. An answer opens with Safe, Check first, Keep or Unsure, labelled as AI opinion. It never changes the local verdict or the Review List.
 - Folder names are untrusted text. The prompt marks them as data.
 - The app launches each CLI directly with an argument list, never through a shell, and sends the prompt on standard input. It works from an empty temporary folder.

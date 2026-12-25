@@ -126,7 +126,7 @@ extension ItemListView {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAction(named: "Show or hide details") {
-                if model.selection == info.id { model.toggleProblem(info.id) } else { model.selection = info.id }
+                if model.selection == info.id { model.toggleProblem(info.id) } else { model.picked = info.id }
             }
     }
 }

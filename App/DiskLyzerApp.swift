@@ -3,19 +3,24 @@ import SwiftUI
 @main
 struct DiskLyzerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel()
+    @State private var model = AppModel(store: LaunchOptions.store())
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("DiskLyzer", id: "main") {
-            RootView(model: model)
-                .frame(minWidth: ChatPane.minimumWindowWidth(
-                    chatOpen: model.chat.isOpen && model.screen == .browser), minHeight: 640)
-                .preferredColorScheme(.dark)
-                .onAppear {
-                    delegate.model = model
-                    LaunchOptions.apply(to: model)
-                }
+            if LaunchOptions.isTestHost() {
+                // Nothing to click and no launch work, so that a test run reads no real folder.
+                Color.clear.onAppear { NSApp.windows.forEach { $0.alphaValue = 0 } }
+            } else {
+                RootView(model: model)
+                    .frame(minWidth: ChatPane.minimumWindowWidth(
+                        chatOpen: model.chat.isOpen && model.screen == .browser), minHeight: 640)
+                    .preferredColorScheme(.dark)
+                    .onAppear {
+                        delegate.model = model
+                        LaunchOptions.apply(to: model)
+                    }
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 800)
@@ -54,12 +59,7 @@ struct DiskLyzerApp: App {
                 .background(Palette.window)
         }
         .windowResizability(.contentSize)
-        Settings {
-            SettingsView(ask: model.ask).preferredColorScheme(.dark)
-                .appLook()
-                .scrollContentBackground(.hidden)
-                .background(Palette.window)
-        }
+        Settings { SettingsWindow(model: model) }
     }
 
     /// A text field keeps its own undo. Otherwise it brings back what was last moved to the Trash.

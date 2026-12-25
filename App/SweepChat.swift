@@ -78,8 +78,7 @@ extension ChatSubject {
         let titles = model.sweepRow != nil ? ["What is this?", "Is it safe to remove?"]
             : ["Which of these are safest to remove?", "What could I lose?"]
         return ChatSubject(
-            node: model.sweepNode, questions: titles.map { Question(title: $0, text: $0) },
-            fallback: titles[0], canLookInside: false,
+            node: model.sweepNode, questions: titles, canLookInside: false,
             unavailable: model.canAskSweep ? nil : "Available when the search or removal has finished",
             draft: { question, _ in model.sweepDraft(question) }, send: { model.sendSweep($0) })
     }

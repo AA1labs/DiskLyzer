@@ -17,14 +17,17 @@ public struct CollectedItem: Identifiable, Hashable, Sendable {
     public let assessment: Assessment?
     /// Without this, the item cannot be deleted permanently.
     public let contents: ScannedContents?
+    /// From a remembered scan, so even a move to the Trash needs the contents confirmed.
+    public let isRemembered: Bool
     public init(id: NodeID, path: String, bytes: UInt64, identity: FileIdentity, assessment: Assessment?,
-                contents: ScannedContents? = nil) {
+                contents: ScannedContents? = nil, isRemembered: Bool = false) {
         self.id = id
         self.path = path
         self.bytes = bytes
         self.identity = identity
         self.assessment = assessment
         self.contents = contents
+        self.isRemembered = isRemembered
     }
 }
 
@@ -67,7 +70,7 @@ public struct Collection: Sendable {
         if items.contains(where: { isPath(path, within: $0.path) }) { return .success(self) }
         let item = CollectedItem(
             id: id, path: path, bytes: info.bytes, identity: identity, assessment: info.assessment,
-            contents: snapshot.contents(of: id))
+            contents: snapshot.contents(of: id), isRemembered: snapshot.isRemembered)
         return .success(Collection(items.filter { !isPath($0.path, within: path) } + [item]))
     }
 

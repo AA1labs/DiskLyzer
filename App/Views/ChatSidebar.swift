@@ -26,11 +26,23 @@ struct ChatSidebar: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: Bindable(model.questions).isEditing) { QuestionEditor(questions: model.questions) }
     }
 
     private func header(_ info: NodeInfo) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Ask about \(model.title(of: info))").font(.headline).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 6) {
+                Text("Ask about \(model.title(of: info))").font(.headline).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                if model.askTarget != nil, let folder = model.snapshot?.info(model.navigation.current) {
+                    let title = "Ask about \(model.title(of: folder)) instead"
+                    Button { model.askAboutOpenFolder() } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Palette.secondary)
+                        .accessibilityLabel(title)
+                        .help(title)
+                }
+            }
             Text("\(Format.bytes(info.bytes)), \(Format.count(info.fileCount, "file")), "
                  + "\(Format.count(info.folderCount, "folder")), changed \(Format.age(info.modified))")
                 .font(.caption).foregroundStyle(Palette.secondary)

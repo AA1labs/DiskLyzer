@@ -47,7 +47,7 @@ struct LargeFilesView: View {
     }
 
     private var list: some View {
-        List(model.files.visible, selection: $model.selection) { row in
+        List(model.files.visible, selection: $model.picked) { row in
             LargeFileLine(model: model, row: row)
                 .listRowSeparator(.hidden)
                 .itemProvider { model.dragProvider(for: row.blocked == nil ? row.id : nil) }

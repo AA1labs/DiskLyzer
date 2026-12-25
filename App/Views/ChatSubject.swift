@@ -3,16 +3,11 @@ import DiskInsight
 
 /// What a chat column is about, and how its questions are written and sent.
 struct ChatSubject {
-    struct Question: Hashable {
-        let title: String
-        let text: String
-    }
-
     /// Where its answers are kept.
     let node: NodeID
-    let questions: [Question]
-    /// What "What is this?" sends when the field is empty.
-    let fallback: String
+    let questions: [String]
+    /// Whether the questions are the user's own list.
+    var canEditQuestions = false
     /// Whether "Let it look inside" is offered.
     let canLookInside: Bool
     /// Why nothing can be asked now.
@@ -30,8 +25,7 @@ extension ChatSubject {
     @MainActor static func node(_ info: NodeInfo?, in model: AppModel) -> ChatSubject {
         ChatSubject(
             node: model.target,
-            questions: QuickQuestion.allCases.map { Question(title: $0.shortText, text: $0.text) },
-            fallback: QuickQuestion.whatIsThis.text, canLookInside: info?.kind == .folder,
+            questions: model.questions.items, canEditQuestions: true, canLookInside: info?.kind == .folder,
             unavailable: model.isComplete ? nil : AppModel.unavailableReason,
             draft: { model.draft($0, lookInside: $1) }, send: { model.send($0) })
     }
@@ -42,8 +36,7 @@ extension ChatSubject {
             : ["Which of these are safest to remove?", "What would I lose?",
                "What will be slow or need downloading again?"]
         return ChatSubject(
-            node: model.quickNode, questions: titles.map { Question(title: $0, text: $0) },
-            fallback: titles[0], canLookInside: one,
+            node: model.quickNode, questions: titles, canLookInside: one,
             unavailable: model.canAskQuick ? nil : "Available when the search or removal has finished",
             draft: { question, _ in model.quickDraft(question) }, send: { model.sendQuick($0) })
     }

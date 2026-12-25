@@ -53,9 +53,11 @@ public struct DiskSnapshot: Sendable {
     let names: [UInt8]
     /// Folders that a rule matched.
     let candidates: [UInt32]
-    private let unreadable: Int
+    let unreadable: Int
     /// When the scan began.
-    private let started: Stamp
+    let started: Stamp
+    /// Read back from a saved scan, so nothing in it may be removed until it is confirmed unchanged.
+    public internal(set) var isRemembered = false
 
     init(rootPath: String, nodes: [Node], names: [UInt8], candidates: [UInt32], unreadable: Int,
          started: Stamp) {

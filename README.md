@@ -33,7 +33,26 @@ read first. If you do nothing, the chart opens when the scan has finished.
 The chart fills in while you look at it, with sizes that may still grow marked "so far". Removing, the Review
 List, safety flags and asking Claude or Codex are available when the scan finishes. **Cancel** discards what
 was read. Going back to the start screen keeps the scan running, and afterwards keeps the finished scan:
-**Open** shows it again where you left it, until you scan something else or quit.
+**Open** shows it again where you left it, until you scan something else.
+
+## The remembered scan
+
+The last finished scan is kept between launches. The start screen shows it with its age, **Open** works at once,
+and nothing is scanned until you press **Rescan**. A scan started while it is still loading wins, and cancelling
+or failing a new scan brings the remembered one back.
+
+From a remembered scan, only what is confirmed unchanged can be removed: the item is read again immediately
+before it moves to the Trash or is deleted, and anything added, edited or deleted inside it since the scan stops
+it. After an hour the chart says how old the scan is. It is not offered if the scanned folder is gone or is
+another one now.
+
+It is one file in `~/Library/Application Support/<bundle identifier>/`, readable by you only and left out of
+backups. It holds file and folder names and sizes, and is never sent anywhere. Asking Claude or Codex about it
+adds the scan's date to the prompt. In Settings, **Remember the last scan** turns it off and deletes the file,
+and **Forget Last Scan** deletes it and closes the scan.
+
+Debug builds keep nothing when run with `--scan`, `--ui` or `--shot`, unless `--store <folder>` names a place
+for made-up data.
 
 ## Using it
 
@@ -122,9 +141,9 @@ use only, so macOS may ask again after a rebuild.
 
 ## Asking Claude or Codex
 
-The app runs the CLI you already have, with your login, only when you press a question or Ask. **Show
-Prompt** shows the exact text sent: the path, sizes, dates, local verdict, largest child names and the
-flagged folders inside.
+The app runs the CLI you already have, with your login, only when you press a question or Ask. It sends
+the path, sizes, dates, local verdict, largest child names and the flagged folders inside. The chat is about
+the row picked in the list, or the open folder. **Edit Questions...** changes the questions offered.
 "Let it look inside" (Claude only) also lets it read files in that folder. Codex can read files anywhere on
 this Mac, so the app asks for your consent before the first use.
 

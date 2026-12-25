@@ -6,8 +6,14 @@ public struct PromptBuilder: Sendable {
 
     public init() {}
 
-    public func prompt(facts: FolderFacts, history: [Exchange], question: String) -> String {
+    /// `scanned` is given when the figures are from a scan kept from an earlier launch.
+    public func prompt(facts: FolderFacts, history: [Exchange], question: String,
+                       scanned: Date? = nil) -> String {
         var sections = [Self.instructions, "<folder_data>\n\(json(Facts(facts)))\n</folder_data>"]
+        if let scanned {
+            sections.append("These figures are from a scan made on \(scanned.ISO8601Format()). "
+                + "The disk may have changed since.")
+        }
         if !history.isEmpty {
             let turns = history.map { Turn(question: $0.question, answer: $0.answer) }
             sections.append("Earlier in this conversation:\n<history_data>\n\(json(turns))\n</history_data>")

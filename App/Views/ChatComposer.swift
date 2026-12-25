@@ -8,7 +8,6 @@ struct ChatComposer: View {
     @Bindable var model: AppModel
     let subject: ChatSubject
     @Binding var lookInside: Bool
-    @State private var preview: Draft?
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -25,9 +24,6 @@ struct ChatComposer: View {
         .padding(12)
         .onChange(of: isTyping) { model.isTyping = isTyping }
         .onDisappear { model.isTyping = false }
-        .sheet(item: $preview) { draft in
-            PromptPreview(text: draft.prompt, provider: draft.provider) { subject.send(draft) }
-        }
     }
 
     private var field: some View {
@@ -100,16 +96,16 @@ struct ChatComposer: View {
 
     @ViewBuilder private var actions: some View {
         if !(model.ask.turns[subject.node] ?? []).isEmpty { quickMenu }
-        Button("Show Prompt") { preview = subject.draft(current, lookInside) }
-            .buttonStyle(LinkStyle())
-            .fixedSize()
-            .available(subject, help: "See the exact text before it is sent")
     }
 
     private var quickMenu: some View {
         Menu {
             ForEach(subject.questions, id: \.self) { quick in
-                Button(quick.title) { subject.ask(quick.text, lookInside: lookInside) }
+                Button(quick) { subject.ask(quick, lookInside: lookInside) }
+            }
+            if subject.canEditQuestions {
+                Divider()
+                Button("Edit Questions...") { model.questions.isEditing = true }
             }
         } label: {
             Image(systemName: "text.bubble")
@@ -123,7 +119,6 @@ struct ChatComposer: View {
     }
 
     private var trimmed: String { model.chat.draftText.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var current: String { trimmed.isEmpty ? subject.fallback : trimmed }
 
     private func send() {
         // Return in an empty field must not send anything.

@@ -54,7 +54,7 @@ extension AppModel {
 
     // MARK: Quitting
 
-    var hasUnfinishedWork: Bool { isMovingItems || trash.isEmptying || ask.isRunning }
+    var hasUnfinishedWork: Bool { isMovingItems || trash.isEmptying || ask.isRunning || memory.isSaving }
 
     /// Lets a removal finish, and stops a question so that no CLI is left running.
     func finishBeforeQuitting() async {
@@ -64,5 +64,6 @@ extension AppModel {
         while isMovingItems || trash.isEmptying {
             try? await Task.sleep(for: .milliseconds(50))
         }
+        await memory.finish()
     }
 }

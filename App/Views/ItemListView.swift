@@ -88,7 +88,7 @@ struct ItemListView: View {
     }
 
     private var list: some View {
-        List(selection: $model.selection) {
+        List(selection: $model.picked) {
             if model.shownTab == .all { contents } else { toFree }
         }
         .listStyle(.plain)

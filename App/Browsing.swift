@@ -34,10 +34,36 @@ extension AppModel {
 
     func askAbout(_ id: NodeID) {
         guard scanning == nil else { return }
+        setTarget(id)
+        chat.isOpen = true
+    }
+
+    private func setTarget(_ id: NodeID) {
         if id != target { lookInsideTarget = nil }
         askTarget = id == navigation.current ? nil : id
         departedTarget = nil
-        chat.isOpen = true
+    }
+
+    /// The row picked in a list, which the chat is then about. Selecting from code leaves the chat.
+    var picked: NodeID? {
+        get { selection }
+        set {
+            let old = selection
+            selection = newValue
+            guard scanning == nil else { return }
+            if let newValue {
+                // A row that offers Undo is no longer in the scan.
+                if snapshot?.info(newValue) != nil { setTarget(newValue) }
+            } else if let old, old == askTarget {
+                setTarget(navigation.current)
+            }
+        }
+    }
+
+    /// Goes back to asking about the open folder.
+    func askAboutOpenFolder() {
+        selection = nil
+        setTarget(navigation.current)
     }
 
     /// What would be sent about the current target.
@@ -46,7 +72,7 @@ extension AppModel {
         let wanted = lookInside && snapshot.info(target)?.kind == .folder
         let folder = wanted
             ? LookInside(path: snapshot.path(of: target), identity: snapshot.identity(of: target)) : nil
-        return ask.draft(question, facts: facts, node: target, lookInside: folder)
+        return ask.draft(question, facts: facts, node: target, lookInside: folder, scanned: rememberedDate)
     }
 
     func prompt(for question: String) -> String { draft(question)?.prompt ?? "" }

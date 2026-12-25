@@ -74,6 +74,19 @@ struct BrowserView: View {
             .foregroundStyle(.orange)
             .padding(.top, 8)
         }
+        if model.isOldRememberedScan {
+            HStack {
+                // The age keeps up while the screen stays open.
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    Text("Scanned \(Format.age(model.scannedAt)). Items that have changed since cannot be removed.")
+                        .foregroundStyle(Palette.secondary)
+                }
+                Button("Rescan") { model.rescan() }
+                    .buttonStyle(LinkStyle())
+            }
+            .font(.callout)
+            .padding(.top, 8)
+        }
         if let count = model.snapshot?.unreadableCount, count > 0 {
             HStack {
                 Text("\(Format.count(count, "folder")) could not be read.").foregroundStyle(Palette.secondary)

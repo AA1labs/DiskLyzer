@@ -50,7 +50,7 @@ struct LookInside: Sendable {
     }
 }
 
-/// A question as it will be sent. A preview shows `prompt` and sends exactly that.
+/// A question as it will be sent.
 struct Draft: Identifiable, Sendable {
     let id = UUID()
     let node: NodeID
@@ -96,9 +96,10 @@ struct Draft: Identifiable, Sendable {
         hasCodexConsent = defaults.bool(forKey: Self.consentKey)
     }
 
-    func draft(_ question: String, facts: FolderFacts, node: NodeID, lookInside: LookInside?) -> Draft {
+    func draft(_ question: String, facts: FolderFacts, node: NodeID, lookInside: LookInside?,
+               scanned: Date? = nil) -> Draft {
         draft(question, node: node, lookInside: lookInside) {
-            PromptBuilder().prompt(facts: facts, history: $0, question: question)
+            PromptBuilder().prompt(facts: facts, history: $0, question: question, scanned: scanned)
         }
     }
 

@@ -62,7 +62,7 @@ public struct Cleaner: Sendable {
             var result = RemovalResult(item: item, error: nil, isPartial: false)
             switch method {
             case .trash:
-                try ContentsCheck.safety(of: item.path, identity: item.identity)
+                try checkBeforeTrash(item)
                 result.trashed = try trash(URL(fileURLWithPath: item.path))
             case .permanent: try delete(item)
             }
@@ -71,6 +71,15 @@ public struct Cleaner: Sendable {
             return RemovalResult(item: item, error: failure.message, isPartial: failure.isPartial)
         } catch {
             return RemovalResult(item: item, error: error.localizedDescription, isPartial: false)
+        }
+    }
+
+    /// An item from a remembered scan must also still hold what the scan saw.
+    private func checkBeforeTrash(_ item: CollectedItem) throws {
+        if item.isRemembered {
+            try ContentsCheck.unchanged(item, at: item.path)
+        } else {
+            try ContentsCheck.safety(of: item.path, identity: item.identity)
         }
     }
 

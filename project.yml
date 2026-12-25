@@ -65,3 +65,6 @@ schemes:
         DiskLyzer: all
     test:
       targets: [DiskLyzerTests]
+      # An empty home, so that no test reads the real one.
+      environmentVariables:
+        CFFIXED_USER_HOME: /private/tmp/disklyzer-test-home

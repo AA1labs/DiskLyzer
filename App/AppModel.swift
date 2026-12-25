@@ -15,15 +15,15 @@ import Observation
 
     var screen = Screen.start
     /// The scan's tree without what has since been removed.
-    private(set) var snapshot: DiskSnapshot?
+    var snapshot: DiskSnapshot?
     /// The tree as scanned, from which `snapshot` is derived so that removals can be undone.
-    private(set) var base: DiskSnapshot?
+    var base: DiskSnapshot?
     /// Nil unless a scan is running. The start screen shows it.
     private(set) var scanning: ScanProgress?
     private(set) var scanError: String?
     /// When the scan that is still open finished.
-    private(set) var scannedAt: Date?
-    private(set) var volume: VolumeInfo?
+    var scannedAt: Date?
+    var volume: VolumeInfo?
     private(set) var volumes: [VolumeInfo] = []
     var navigation = Navigation()
     private(set) var map = MapData()
@@ -45,8 +45,8 @@ import Observation
     var liveRefresh = Duration.milliseconds(500)
     var liveSortInterval = Duration.seconds(1)
     /// True once `snapshot` is the whole tree. Until then nothing may be removed or sent.
-    private(set) var isComplete = false
-    private var scanNumber = 0
+    var isComplete = false
+    private(set) var scanNumber = 0
     /// Nil until the user picks one, and again for a new scan.
     private var pickedTab: Tab?
     var tab: Tab {
@@ -90,15 +90,20 @@ import Observation
     var ask: AskModel
     var collector: CollectorModel
     let chat: ChatPane
+    let questions: QuestionList
     var uninstall: UninstallModel
-    private(set) var rootURL: URL?
+    var rootURL: URL?
+    /// The last finished scan, as kept on disk.
+    let memory: ScanMemory
     let stopQuestions: @Sendable () async -> Void
     private let scanFolder: ScanFunction
 
     init(ask run: AskFunction? = nil, cleaner: Cleaner = Cleaner(), defaults: UserDefaults = .standard,
          scanFolder: @escaping ScanFunction = { DiskScanner().scan(root: $0, control: $1) },
          uninstall: UninstallModel? = nil, quick: QuickCleanModel? = nil, duplicates: DuplicatesModel? = nil,
-         leftovers: SweepModel? = nil, installers: SweepModel? = nil, trash: TrashModel? = nil) {
+         leftovers: SweepModel? = nil, installers: SweepModel? = nil, trash: TrashModel? = nil,
+         store: ScanStore? = nil) {
+        memory = ScanMemory(store: store, defaults: defaults)
         self.quick = quick ?? QuickCleanModel()
         self.duplicates = duplicates ?? DuplicatesModel()
         self.leftovers = leftovers ?? SweepModel(kind: .leftovers)
@@ -111,6 +116,7 @@ import Observation
         stopQuestions = { await client.waitUntilStopped() }
         collector = CollectorModel(cleaner: cleaner)
         chat = ChatPane(defaults: defaults)
+        questions = QuestionList(defaults: defaults)
         ask.resolve = { [weak self] items, node in
             // An answer about Quick Clean gets no removal rows.
             guard node < QuickCleanModel.firstChatKey else { return nil }
@@ -119,6 +125,7 @@ import Observation
         refreshVolumes()
         self.trash.isBusyElsewhere = { [weak self] in self?.isMovingItems ?? false }
         self.trash.emptied = { [weak self] left in self?.trashWasEmptied(left: left) }
+        loadRememberedScan()
     }
 
     func refreshVolumes() { volumes = VolumeInfo.mounted() }
@@ -137,6 +144,7 @@ import Observation
     func scan(_ url: URL) {
         guard !isRemoving else { return }
         scanTask?.cancel()
+        memory.flush()
         discardResults()
         rootURL = url
         scanControl = ScanControl()
@@ -224,6 +232,7 @@ import Observation
         wantedView = nil
         if !wasOpened { screen = .browser }
         refreshLayout(keepingHover: true)
+        rememberScan(now: true)
     }
 
     /// Makes the newest partial picture the one that is shown.
@@ -273,13 +282,23 @@ import Observation
     /// Gives up on folders that do not answer and finishes with what was read.
     func skipWaiting() { scanControl.skipWaiting() }
 
-    /// Stops the scan and throws away what it had read.
+    /// Stops the scan, throws away what it had read and brings the remembered one back.
     func cancelScan() {
         guard scanning != nil else { return }
         scanTask?.cancel()
         ask.cancel()
         discardResults()
         screen = .start
+        loadRememberedScan()
+    }
+
+    /// Closes the finished scan, so that nothing of it is on screen.
+    func closeScan() {
+        ask.cancel()
+        discardResults()
+        rootURL = nil
+        volume = nil
+        if screen == .browser { screen = .start }
     }
 
     private func fail(_ error: Error) {
@@ -287,6 +306,7 @@ import Observation
         discardResults()
         screen = .start
         scanError = error.localizedDescription
+        loadRememberedScan()
     }
 
     func rescan() {
@@ -378,9 +398,9 @@ import Observation
         leftovers.forgetEmptied()
         installers.forgetEmptied()
         quick.trashNowHolds(left)
-        refreshVolumes()
-        volume = volume.flatMap { old in volumes.first { $0.url == old.url } }
+        refreshScanVolume()
         refreshLayout()
+        rememberScan(now: false)
     }
 
     #if DEBUG
@@ -424,9 +444,9 @@ import Observation
         if navigation.current != place { duplicates.reset() }
         keepConversation(about: asked, before: before, after: after)
         if let selection, after.info(selection) == nil { self.selection = nil }
-        refreshVolumes()
-        volume = volume.flatMap { old in volumes.first { $0.url == old.url } }
+        refreshScanVolume()
         refreshLayout()
+        rememberScan(now: false)
         await layoutTask?.value
     }
 

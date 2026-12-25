@@ -8,6 +8,8 @@ import DiskEngine
 
     /// The permission database opens only with Full Disk Access. Trying shows no prompt.
     static var hasFullDiskAccess: Bool {
+        // Tests and launch-option runs do not look in the home folder.
+        if LaunchOptions.isTestHost() || LaunchOptions.isAutomated() { return true }
         let database = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db")
         return (try? FileHandle(forReadingFrom: database)) != nil

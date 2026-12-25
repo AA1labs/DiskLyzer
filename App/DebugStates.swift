@@ -11,9 +11,12 @@ import AppKit
             model.showSampleScan(waiting: state == "waiting")
         }
         Task {
+            await model.memory.loadTask?.value
             await model.scanTask?.value
             await model.layoutTask?.value
-            if state.hasPrefix("home-") {
+            if state.hasPrefix("memory-") {
+                DebugMemory.show(state, in: model)
+            } else if state.hasPrefix("home-") {
                 await DebugHome.show(state, in: model)
             } else if state.hasPrefix("quick") || state.hasPrefix("files") || state.hasPrefix("dup") {
                 await DebugFiles.show(state, in: model)
@@ -51,6 +54,11 @@ import AppKit
         case "problem-protected":
             model.tab = .toFree
             model.selection = model.map.problems.first { model.refusal(for: $0.id) != nil }?.id
+        case "picked", "questions":
+            model.chat.isOpen = true
+            model.tab = .all
+            model.picked = model.map.children.first?.id
+            model.questions.isEditing = state == "questions"
         case "problems": model.tab = .toFree
         case "all": model.tab = .all
         case "ask", "chat-empty", "chat-hidden":
@@ -105,7 +113,7 @@ import AppKit
     /// `--shot <file.png>` draws the window into a file, which needs no screen recording permission.
     private static func save() {
         guard let file = LaunchOptions.value("--shot"),
-              let window = NSApp.windows.first(where: \.isVisible),
+              let window = DebugMemory.settings ?? NSApp.windows.first(where: \.isVisible),
               let view = (window.attachedSheet ?? window).contentView?.superview,
               let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: image)
@@ -118,7 +126,10 @@ import AppKit
 
     private static func announce(_ model: AppModel) {
         Task {
+            await model.memory.loadTask?.value
+            await model.layoutTask?.value
             try? await Task.sleep(for: .seconds(1))
+            await model.memory.finish()
             save()
             let numbers = NSApp.windows.filter(\.isVisible).map { "\($0.windowNumber)" }.joined(separator: " ")
             FileHandle.standardError.write(Data("WINDOWS \(numbers)\n".utf8))
