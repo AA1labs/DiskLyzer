@@ -23,8 +23,8 @@ can do about it: green is safe to remove, striped amber is worth checking first,
 - **Large Files and Duplicates:** the biggest files first, and copies matched by content rather than by name.
 - **Applications:** uninstall several apps at once, with the files they left around your Library.
 - **Leftovers and Old Installers:** files from apps you no longer have, and forgotten disk images.
-- **Ask Claude or Codex:** optional. If you already use either command line tool, ask what a folder is, what uses it and
-  whether it can go.
+- **AI chat sidebar:** ask Claude or Codex what a folder is and whether it can go. Folders it suggests removing come with
+  a **Move to Trash** button, right in the answer. [More below](#ask-before-you-delete).
 - **Automatic updates:** new releases are found on GitHub and installed for you, checked against the signature of the
   download.
 
@@ -35,6 +35,22 @@ can do about it: green is safe to remove, striped amber is worth checking first,
 | ![Quick Clean](docs/images/quick.png) | ![Duplicates](docs/images/dup.png) |
 
 *The pictures use made-up files.*
+
+## Ask before you delete
+
+![The chat sidebar: Claude suggests two folders to remove, each with a Move to Trash button](docs/images/chat.png)
+
+Open the sidebar and ask about the folder you are in, or click any row to ask about that one.
+
+- **Answers you can act on:** each folder it suggests removing gets its own row in the answer, with the size and a
+  **Move to Trash** button. After a click the same button is **Undo**.
+- **Checked against your scan:** a row appears only for a folder that is really there, with DiskLyzer's own safety mark
+  beside it. Protected folders cannot be removed, whatever the answer says.
+- **It only advises:** the AI cannot delete anything. Nothing moves until you click.
+- **Your choice of model:** Claude or Codex, through the command line tool you already have and your own login.
+
+It is optional, and it can be wrong, so read the reason before you click. The answer in the picture is a real one from
+Claude, about made-up folders.
 
 ## Install
 
