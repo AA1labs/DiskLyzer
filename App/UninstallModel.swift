@@ -12,6 +12,8 @@ import Observation
     private(set) var earlyPaths: [String] = []
     private(set) var isLoading = false
     private(set) var isRemoving = false
+    /// When something was last moved to the Trash or put back.
+    private(set) var trashMovedAt: ContinuousClock.Instant?
     var search = ""
     var sort = Sort.name
     private(set) var ticked: Set<String> = []
@@ -220,6 +222,7 @@ import Observation
         outcome = UninstallOutcome(report: report, apps: moving, sizes: measured)
         if report.results.contains(where: { $0.error == nil }) {
             batches.append(Batch(report: report, at: .now))
+            trashMovedAt = .now
         }
         let gone = Set(report.results.filter { $0.error == nil }.map(\.item.path))
         apps.removeAll { gone.contains($0.path) }
@@ -234,6 +237,7 @@ import Observation
         isRemoving = true
         batches.removeLast()
         let failed = await uninstaller.restore(batch.report)
+        trashMovedAt = .now
         outcome = UninstallOutcome(restored: batch.report, failed: failed)
         finishChange()
     }

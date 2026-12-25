@@ -4,6 +4,8 @@ import SwiftUI
 struct LiveFolderList: View {
     let model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rows = 0
+    private static let rowHeight: CGFloat = 22
 
     var body: some View {
         let folders = model.liveFolders
@@ -11,18 +13,22 @@ struct LiveFolderList: View {
             Text("Click a folder to explore while scanning")
                 .font(.caption).foregroundStyle(Palette.secondary)
                 .padding(.leading, 8)
-            ScrollView {
+            PageScroll {
                 LazyVStack(spacing: 0) {
                     ForEach(folders) { LiveFolderRow(model: model, folder: $0) }
                 }
                 .animation(reduceMotion ? nil : .default, value: folders.map(\.id))
             }
-            // The height does not depend on how many folders there are, so the page does not jump.
-            .frame(minHeight: 66, maxHeight: 220)
+            .frame(height: CGFloat(rows) * Self.rowHeight)
             .onHover { model.holdLiveOrder($0) }
             .onDisappear { model.holdLiveOrder(false) }
         }
-        .padding(.leading, 36)
+        .onChange(of: folders.count, initial: true) { _, count in
+            rows = LiveListHeight.rows(showing: rows, folders: count)
+        }
+        .animation(reduceMotion ? nil : .default, value: rows)
+        // The rows' hover reaches past the text, which lines up with the disk block.
+        .padding(.horizontal, -8)
         .padding(.bottom, 6)
     }
 }
@@ -41,7 +47,7 @@ private struct LiveFolderRow: View {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.secondary)
             }
         }
-        .buttonStyle(RowButtonStyle())
+        .buttonStyle(RowButtonStyle(height: 22))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(folder.spokenLabel)
@@ -54,32 +60,6 @@ private struct LiveFolderRow: View {
         case .finished: Image(systemName: "checkmark").foregroundStyle(Palette.secondary).help("Finished")
         case .reading: ProgressView().controlSize(.mini).help("Still reading")
         case .waiting: Color.clear
-        }
-    }
-}
-
-/// A whole row that can be clicked, lit under the pointer and darker while pressed.
-private struct RowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Row(configuration: configuration)
-    }
-
-    private struct Row: View {
-        let configuration: Configuration
-        @State private var isPointerOver = false
-
-        var body: some View {
-            configuration.label
-                .frame(height: 22)
-                .padding(.horizontal, 8)
-                .background(background, in: RoundedRectangle(cornerRadius: 4))
-                .contentShape(Rectangle())
-                .onHover { isPointerOver = $0 }
-        }
-
-        private var background: Color {
-            if configuration.isPressed { return Palette.code }
-            return isPointerOver ? Palette.bubble : .clear
         }
     }
 }

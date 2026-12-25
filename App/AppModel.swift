@@ -69,6 +69,12 @@ import Observation
     var leftovers: SweepModel
     var installers: SweepModel
     let trash: TrashModel
+    /// The view to show once the running scan has finished.
+    var wantedView: ViewMode?
+    /// The list that was asked for before there was a scan.
+    var scanNeededFor: ViewMode?
+    /// When something in a scan was last moved to the Trash or put back.
+    var trashMovedAt: ContinuousClock.Instant?
     /// The block id under the pointer, shared by the map and the list.
     let hover = HoverState()
     var hovered: String? {
@@ -153,6 +159,8 @@ import Observation
         snapshot = nil
         base = nil
         scanning = nil
+        wantedView = nil
+        scanNeededFor = nil
         scannedAt = nil
         scanError = nil
         navigation = Navigation()
@@ -212,6 +220,8 @@ import Observation
         base = update.snapshot
         snapshot = update.snapshot
         scannedAt = .now
+        if let wantedView { viewMode = wantedView }
+        wantedView = nil
         if !wasOpened { screen = .browser }
         refreshLayout(keepingHover: true)
     }
@@ -237,6 +247,7 @@ import Observation
     func openChart(_ id: NodeID = 0) {
         guard scanning != nil, live.latest?.info(id) != nil else { return }
         live.isOpened = true
+        wantedView = nil
         holdLiveOrder(false)
         takeLatest()
         screen = .browser

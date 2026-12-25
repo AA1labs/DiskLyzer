@@ -27,12 +27,14 @@ struct ScanStatusLine: View {
 struct WaitingNotice: View {
     let model: AppModel
     let path: String
+    /// Keeps the button beside the text instead of at the far edge.
+    var isCompact = false
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
             Text("Waiting for \(DisplayText.escaped(path)). macOS may be asking for permission.")
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer()
+            if !isCompact { Spacer() }
             Button("Skip and Finish") { model.skipWaiting() }
         }
         .font(.callout)

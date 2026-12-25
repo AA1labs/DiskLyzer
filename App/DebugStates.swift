@@ -13,7 +13,9 @@ import AppKit
         Task {
             await model.scanTask?.value
             await model.layoutTask?.value
-            if state.hasPrefix("quick") || state.hasPrefix("files") || state.hasPrefix("dup") {
+            if state.hasPrefix("home-") {
+                await DebugHome.show(state, in: model)
+            } else if state.hasPrefix("quick") || state.hasPrefix("files") || state.hasPrefix("dup") {
                 await DebugFiles.show(state, in: model)
             } else if ["left", "inst", "trash"].contains(where: state.hasPrefix) {
                 await DebugSweeps.show(state, in: model)

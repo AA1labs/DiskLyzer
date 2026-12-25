@@ -163,6 +163,7 @@ extension AppModel {
         guard canUndo(id), let record = removal.records[id], let trashed = record.trashed else { return }
         do {
             try await collector.cleaner.restore(record.item, from: trashed)
+            trashMovedAt = .now
             removal.records[id] = nil
             removal.errors[id] = nil
             removal.moves = removal.moves.map { $0.filter { $0 != id } }.filter { !$0.isEmpty }
@@ -223,6 +224,7 @@ extension AppModel {
         let moved = results.filter { $0.error == nil && method == .trash }.map(\.item.id)
         if !moved.isEmpty { removal.moves.append(moved) }
         for id in moved { removal.movedAt[id] = .now }
+        if !moved.isEmpty { trashMovedAt = .now }
         if results.contains(where: { $0.error == nil }) { await rebuild() }
     }
 

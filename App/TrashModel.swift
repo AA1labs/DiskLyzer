@@ -15,6 +15,8 @@ import Synchronization
     }
 
     private(set) var stage = Stage.idle
+    /// What was in the Trash when it was last looked at here.
+    private(set) var look: TrashLook?
     /// When something was last deleted, to tell that a scan is out of date.
     private(set) var removedAt: Date?
     /// Whether something is being moved to the Trash or put back.
@@ -48,8 +50,10 @@ import Synchronization
         stage = .looking
         do {
             let found = try await emptier.look()
+            look = TrashLook(bytes: found.bytes)
             if stage == .looking { stage = .confirming(found) }
         } catch {
+            look = TrashLook(bytes: nil)
             if stage == .looking { stage = .failed(error.localizedDescription) }
         }
     }
@@ -70,6 +74,7 @@ import Synchronization
             Task { @MainActor [weak self] in self?.show(now) }
         })
         let left = try? await emptier.look().bytes
+        look = TrashLook(bytes: left)
         stage = .done(report)
         if report.removed > 0 || report.freedBytes > 0 { removedAt = .now }
         emptied(left)

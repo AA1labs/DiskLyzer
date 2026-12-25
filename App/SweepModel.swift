@@ -56,7 +56,11 @@ struct SweepOutcome {
     private(set) var progress: SweepProgress?
     private(set) var isFinding = false
     private(set) var wasStopped = false
+    /// True once a search has run to its end.
+    private(set) var hasFinished = false
     private(set) var isRemoving = false
+    /// When something was last moved to the Trash or put back.
+    private(set) var trashMovedAt: ContinuousClock.Instant?
     private(set) var notes: [String] = []
     private(set) var unreadable: [String] = []
     private(set) var plainNames = 0
@@ -129,6 +133,7 @@ struct SweepOutcome {
         unreadable = []
         (progress, expanded, subject, wasStopped) = (nil, nil, nil, false)
         chatKeys = [:]
+        hasFinished = false
         isFinding = true
         announce("Looking for \(kind.title.lowercased())")
         task = Task { [weak self, sweeper] in
@@ -152,6 +157,7 @@ struct SweepOutcome {
 
     private func end() {
         isFinding = false
+        hasFinished = true
         announce("Found \(Format.count(items.count, "item")), \(Format.bytes(foundBytes))")
     }
 
@@ -224,6 +230,7 @@ struct SweepOutcome {
         if !gone.isEmpty {
             batches.append(Batch(report: report, at: .now))
             removedAt = .now
+            trashMovedAt = .now
         }
         outcome = SweepOutcome(moved: report)
         finishChange()
@@ -235,6 +242,7 @@ struct SweepOutcome {
         isRemoving = true
         batches.removeLast()
         let failed = await sweeper.restore(batch.report)
+        trashMovedAt = .now
         let result = SweepOutcome(restored: batch.report, failed: failed)
         finishChange()
         find()

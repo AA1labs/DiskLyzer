@@ -70,6 +70,8 @@ struct QuickCleanOutcome {
     private(set) var skipped: [(path: String, reason: String)] = []
     private(set) var leftOut = (unidentified: 0, small: 0)
     private(set) var trash = TrashSize.looking
+    /// Kept when a new search starts, for the start screen.
+    private(set) var trashLook: TrashLook?
     private(set) var isFinding = false
     private(set) var isRemoving = false
     private(set) var confirmation: QuickCleanConfirmation?
@@ -209,6 +211,7 @@ struct QuickCleanOutcome {
             leftOut = (unidentified, small)
         case .trash(let bytes):
             trash = bytes.map(TrashSize.known) ?? .unknown
+            trashLook = TrashLook(bytes: bytes)
         }
     }
 
@@ -259,6 +262,7 @@ struct QuickCleanOutcome {
     /// After the Trash was emptied.
     func trashNowHolds(_ bytes: UInt64?) {
         trash = bytes.map(TrashSize.known) ?? .unknown
+        trashLook = TrashLook(bytes: bytes)
     }
 
     // MARK: Deleting

@@ -31,6 +31,13 @@ struct LiveFolder: Identifiable, Equatable, Sendable {
     }
 }
 
+/// How many rows the live list has room for. It only grows, so that the page does not jump.
+enum LiveListHeight {
+    static let most = 6
+
+    static func rows(showing: Int, folders: Int) -> Int { max(showing, min(folders, most)) }
+}
+
 /// The newest picture of a running scan, which the screens take from at their own pace.
 struct LiveScan {
     private(set) var latest: DiskSnapshot?

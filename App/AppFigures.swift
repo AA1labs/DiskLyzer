@@ -34,9 +34,11 @@ extension AppModel {
         return volumes.first { $0.url.path == path }?.url
     }
 
+    var startupDisk: VolumeInfo? { volumes.first { $0.url.path == "/" } }
+
     /// The home folder's disk has under a tenth free.
     var isLowOnSpace: Bool {
-        volumes.first { $0.url.path == "/" }.map { Self.isLowOnSpace(free: $0.free, total: $0.total) } ?? false
+        startupDisk.map { Self.isLowOnSpace(free: $0.free, total: $0.total) } ?? false
     }
 
     static func isLowOnSpace(free: UInt64, total: UInt64) -> Bool { free < total / 10 }

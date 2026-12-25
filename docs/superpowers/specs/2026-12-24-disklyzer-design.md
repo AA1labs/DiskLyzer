@@ -175,6 +175,20 @@ Tested on 2.1.356: a run with every tool disabled works and streams. By default 
 
 Missing CLI, signed-out CLI, usage limit and timeout each get a plain message with the next step.
 
+## Start screen
+
+The startup disk comes first (name, free space as the largest text, used bar, **Scan disk**, a quiet **Choose
+Folder...**), then one quiet line for each other disk and for a scanned folder. The tools follow as a grid of
+large tiles, four columns or fewer when narrow, without headings or frames: an icon, a title and one line. A
+running scan takes the place of the disk block. Only one button on the screen is bright.
+
+- Statuses come only from checks the user has run since launch. Showing the screen starts no check and reads
+  neither the Trash nor other apps' folders.
+- A list that was stopped or left midway is "Not finished". The Trash size is shown only if nothing was moved to
+  or from the Trash by the app since it was seen.
+- Large Files and Duplicates without a finished scan ask for one, and open in that view when it ends. The wish is
+  dropped on cancel, failure, another scan or opening the chart early.
+
 ## Applications (uninstaller)
 
 A screen reached from the start screen, without a scan, and closed to a running one.

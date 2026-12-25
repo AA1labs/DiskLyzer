@@ -17,8 +17,14 @@ open DerivedData/Build/Products/Release/DiskLyzer.app
 
 To scan a folder at launch, run the app with `--scan <path>`.
 
-A scan runs on the start screen: the row of the disk or folder shows the size found, the item count, the
-folder being read, **Open** and **Cancel**. Below it the top folders are listed, largest first, with the size
+The start screen shows the free space of the startup disk, **Scan disk** and **Choose Folder...**, one line for
+any other disk, then the tools as large tiles: Quick Clean, Trash, Large Files, Duplicates, Applications,
+Leftovers and Old Installers. A tile shows what the last check found, and otherwise what it is for. Opening the
+app checks nothing. Large Files and Duplicates need a scan, and offer to start one. The Trash size is dropped
+after DiskLyzer moves something to or from the Trash.
+
+A scan runs on the start screen: the block at the top shows the size found, the item count, the folder being
+read, **Open** and **Cancel**. Below it the top folders are listed, largest first, with the size
 so far and whether each is being read, finished or still waiting. The top folders are read in turn, so each
 shows a size early. Click a row to open the chart inside it while the scan goes on, or **Open** (Return) for
 the whole scan. Escape cancels. The list keeps its order while the pointer is over it. The folder on screen is
@@ -102,8 +108,8 @@ and **Move to Trash** has one **Undo** for the batch.
 
 ## Empty Trash
 
-**Empty Trash...** is beside **Open Trash** in Quick Clean and in the message after a move to the Trash. It
-asks once, then deletes for good what was in the Trash when it asked, including things other apps put there.
+**Trash** on the start screen asks the same question. **Empty Trash...** is also beside **Open Trash** in Quick
+Clean and in the message after a move to the Trash. It asks once, then deletes for good what was in the Trash when it asked, including things other apps put there.
 Items that arrive later, locked items and items without permission stay and are listed. Only `~/.Trash` is
 emptied. Trash on other drives and in iCloud is not. It needs Full Disk Access to read the Trash. Afterwards
 there is no Undo for what was deleted.
