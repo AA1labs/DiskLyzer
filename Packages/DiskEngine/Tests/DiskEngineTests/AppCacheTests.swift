@@ -49,7 +49,7 @@ private func look(_ fx: Fixture, running: Set<String> = [], apps: [InstalledApp]
     @Test func safeListSystemAndOwnFoldersAreNeverListed() async throws {
         let fx = try Fixture()
         let names = ["Homebrew", "pip", "com.apple.Safari", "group.com.apple.notes", "CloudKit", "FamilyCircle",
-                     "GeoServices", "local.disklyzer.app", "local.disklyzer.app.debug", "Xcode"]
+                     "GeoServices", "com.aa1labs.disklyzer", "com.aa1labs.disklyzer.debug", "Xcode"]
         for name in names { try fx.file("home/Library/Caches/\(name)/x", size: big) }
         let out = await look(fx, apps: [app("Xcode", "com.apple.dt.Xcode")])
         // Homebrew and pip are listed once, as safe.

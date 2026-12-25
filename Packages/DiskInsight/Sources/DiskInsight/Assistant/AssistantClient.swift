@@ -115,7 +115,7 @@ public struct AssistantClient: Sendable {
         do {
             try FileManager.default.removeItem(at: folder)
         } catch {
-            Logger(subsystem: "local.disklyzer", category: "assistant")
+            Logger(subsystem: "com.aa1labs.disklyzer", category: "assistant")
                 .error("Could not remove temporary folder: \(error.localizedDescription)")
         }
     }

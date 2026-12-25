@@ -21,13 +21,21 @@ import Testing
 
     @Test func refusesItselfAndMarksAppsThatNeedAnAdministrator() async throws {
         let mac = try AppFixture()
-        try mac.app("DiskLyzer", "local.disklyzer.app")
+        try mac.app("DiskLyzer", "com.aa1labs.disklyzer")
         try mac.app("Locked", "com.foo.locked", in: "Applications/Managed")
         chmod(mac.fx.path("Applications/Managed"), 0o555)
         let apps = try await mac.installed()
         #expect(apps.map(\.isRemovable) == [false, true])
         #expect(apps.map(\.needsAdministrator) == [false, true])
         #expect(apps.first?.blockedReason != nil)
+    }
+
+    @Test(arguments: [("com.aa1labs.disklyzer", false), ("com.aa1labs.DiskLyzer.debug", false),
+                      ("local.disklyzer.app", true), ("com.aa1labs.disklyzerpro", true)])
+    func onlyItsOwnBuildsCannotBeRemoved(_ identifier: String, removable: Bool) async throws {
+        let mac = try AppFixture()
+        try mac.app("Some", identifier)
+        #expect(try await mac.installed().map(\.isRemovable) == [removable])
     }
 
     @Test func namesComeFirstAndSizesLater() async throws {

@@ -4,7 +4,7 @@ public struct AppDiscovery: Sendable {
     private let roots: AppRoots
     private let metadata: AppMetadata
 
-    private static let ownIdentifier = "local.disklyzer.app"
+    private static let ownIdentifier = "com.aa1labs.disklyzer"
     private static let protectedIdentifiers: Set<String> = ["com.apple.safari"]
 
     public init(roots: AppRoots = .standard, metadata: AppMetadata = .system) {
@@ -107,6 +107,9 @@ public struct AppDiscovery: Sendable {
     }
 
     private func blocked(id: String?) -> String? {
-        id?.lowercased() == Self.ownIdentifier ? "DiskLyzer cannot uninstall itself." : nil
+        guard let id = id?.lowercased() else { return nil }
+        // The debug build counts as this app too.
+        return id == Self.ownIdentifier || id == Self.ownIdentifier + ".debug"
+            ? "DiskLyzer cannot uninstall itself." : nil
     }
 }

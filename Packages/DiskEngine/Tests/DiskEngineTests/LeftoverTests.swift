@@ -20,8 +20,9 @@ import Testing
         "Caches/com.apple.Safari", "Group Containers/group.com.apple.notes", "Containers/COM.APPLE.mail",
         "Group Containers/243LU875E5.groups.com.apple.podcasts", "Group Containers/ABCDE12345.com.apple.iwork",
         "Application Scripts/ABCDE12345.group.com.apple.stuff", "Group Containers/group.is.workflow.my.app",
-        "Preferences/com.apple.finder.plist", "Caches/local.disklyzer.app",
-        "Preferences/local.disklyzer.app.debug.plist",
+        "Preferences/com.apple.finder.plist", "Caches/com.aa1labs.disklyzer",
+        "Preferences/com.aa1labs.disklyzer.debug.plist",
+        "Application Support/com.aa1labs.disklyzer",
     ])
     func appleAndOwnIdentifiersAreNeverListed(_ relative: String) async throws {
         let m = try LeftoverMac()
