@@ -5,12 +5,14 @@ struct ScanBlock: View {
     let model: AppModel
     let progress: AppModel.ScanProgress
     let name: String
+    /// A space for a folder, so that nothing moves.
+    let detail: String
     @FocusState private var isOpenFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            DiskBlock(name: name, figure: Format.bytes(progress.bytes),
+            DiskBlock(name: name, detail: detail, figure: Format.bytes(progress.bytes),
                       note: "found, \(Format.count(progress.items, "item"))") {
                 ProgressView()
                     .progressViewStyle(.linear)

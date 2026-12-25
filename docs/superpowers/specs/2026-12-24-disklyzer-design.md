@@ -187,11 +187,20 @@ Missing CLI, signed-out CLI, usage limit and timeout each get a plain message wi
 
 ## Start screen
 
-The startup disk comes first (name, free space as the largest text, used bar, **Scan disk**, a quiet **Choose
-Folder...**), then one quiet line for each other disk and for a scanned folder. The tools follow as a grid of
+The startup disk comes first (name, what it is, free space as the largest text, used bar, **Scan disk**, a quiet
+**Choose Folder...**), then a small block for each other disk and for a scanned folder. The tools follow as a grid of
 large tiles, four columns or fewer when narrow, without headings or frames: an icon, a title and one line. A
 running scan takes the place of the disk block. Only one button on the screen is bright.
 
+- What a disk is (size, encrypted, startup disk, disk image, network or external disk) is only what macOS reports.
+  A network disk is never asked anything: its name and figures come from the kernel's mount table.
+- Bars are grey, and amber under a tenth free. The free space is always written out too.
+- Each row has an options button, with the same items on right-click: Forget Last Scan (for the scanned disk or
+  folder), Show in Finder, Get Info (Finder's service, so no Automation permission) and Eject. Eject is offered
+  only for ejectable or removable disks off the startup device, is never forced, is disabled during a scan,
+  removal, Trash emptying or question, and closes the scan of what left. The list follows mounts, unmounts and
+  renames.
+- Out of scope: scanning as administrator and cloud scanning.
 - Statuses come only from checks the user has run since launch. Showing the screen starts no check and reads
   neither the Trash nor other apps' folders.
 - A list that was stopped or left midway is "Not finished". The Trash size is shown only if nothing was moved to

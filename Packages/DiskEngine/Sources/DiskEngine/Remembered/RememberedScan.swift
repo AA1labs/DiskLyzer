@@ -32,7 +32,7 @@ extension VolumeInfo {
     /// The same figures after `bytes` of the scanned files were deleted for good.
     public func freeing(_ bytes: UInt64) -> VolumeInfo {
         VolumeInfo(url: url, name: name, total: total, free: min(total, free + min(bytes, total)),
-                   freeWithPurgeable: min(total, freeWithPurgeable + min(bytes, total)))
+                   freeWithPurgeable: min(total, freeWithPurgeable + min(bytes, total)), traits: traits)
     }
 }
 

@@ -23,6 +23,7 @@ struct StartView: View {
             model.refreshVolumes()
             hasFullAccess = SystemActions.hasFullDiskAccess
         }
+        .onReceive(SystemActions.volumeChanges) { model.refreshVolumes() }
         .confirmationDialog("Scan first", isPresented: isAskingForScan, titleVisibility: .visible,
                             presenting: model.scanNeededFor) { mode in
             scanChoices(mode)

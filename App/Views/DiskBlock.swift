@@ -3,6 +3,8 @@ import SwiftUI
 /// The large block at the top: a name, one big figure, a bar, a line and the buttons.
 struct DiskBlock<Bar: View, Caption: View, Buttons: View>: View {
     let name: String
+    /// What the disk is, under its name.
+    let detail: String
     let figure: String
     let note: String
     @ViewBuilder let bar: Bar
@@ -11,9 +13,13 @@ struct DiskBlock<Bar: View, Caption: View, Buttons: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(name).font(.title2.weight(.light)).foregroundStyle(Palette.secondary)
-                .lineLimit(1).truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.title2.weight(.light))
+                    .lineLimit(1).truncationMode(.middle)
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail).font(.callout).lineLimit(1)
+            }
+            .foregroundStyle(Palette.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // Large digits carry space on their left, which would read as an indent.
                 Text(figure).font(.system(size: 48, weight: .light)).padding(.leading, -2)
@@ -32,10 +38,12 @@ struct DiskBlock<Bar: View, Caption: View, Buttons: View>: View {
 
 struct UsedBar: View {
     let share: Double
+    /// Under a tenth is free. The text beside the bar says how much.
+    let isLow: Bool
 
     var body: some View {
         GeometryReader { space in
-            Capsule().fill(share > 0.9 ? .red : Palette.secondary)
+            Capsule().fill(isLow ? Palette.checkFirst : Palette.secondary)
                 .frame(width: space.size.width * min(max(share, 0), 1))
         }
         .background(Palette.button)

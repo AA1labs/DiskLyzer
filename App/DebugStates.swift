@@ -22,6 +22,8 @@ import AppKit
                 await DebugFiles.show(state, in: model)
             } else if ["left", "inst", "trash"].contains(where: state.hasPrefix) {
                 await DebugSweeps.show(state, in: model)
+            } else if state.hasPrefix("disks") {
+                DebugDisks.show(state, in: model)
             } else if state.hasPrefix("apps") {
                 await DebugApps.show(state, in: model)
             } else {

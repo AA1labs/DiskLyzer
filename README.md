@@ -17,11 +17,14 @@ open DerivedData/Build/Products/Release/DiskLyzer.app
 
 To scan a folder at launch, run the app with `--scan <path>`.
 
-The start screen shows the free space of the startup disk, **Scan disk** and **Choose Folder...**, one line for
-any other disk, then the tools as large tiles: Quick Clean, Trash, Large Files, Duplicates, Applications,
-Leftovers and Old Installers. A tile shows what the last check found, and otherwise what it is for. Opening the
-app checks nothing. Large Files and Duplicates need a scan, and offer to start one. The Trash size is dropped
-after DiskLyzer moves something to or from the Trash.
+The start screen shows what each disk is and how much of it is free, with **Scan disk** and **Choose Folder...**
+for the startup disk. A bar turns amber when under a tenth is free. The **...** button beside a disk, or a
+right-click, has Forget Last Scan, Show in Finder, Get Info and, for ejectable or removable disks, Eject, which is
+never forced and ejects the other volumes on the same device too. Below the
+disks are the tools as large tiles: Quick Clean, Trash, Large Files, Duplicates, Applications, Leftovers and Old
+Installers. A tile shows what the last check found, and otherwise what it is for. Opening the app checks nothing.
+Large Files and Duplicates need a scan, and offer to start one. The Trash size is dropped after DiskLyzer moves
+something to or from the Trash.
 
 A scan runs on the start screen: the block at the top shows the size found, the item count, the folder being
 read, **Open** and **Cancel**. Below it the top folders are listed, largest first, with the size

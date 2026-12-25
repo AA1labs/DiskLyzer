@@ -25,6 +25,8 @@ import Observation
     var scannedAt: Date?
     var volume: VolumeInfo?
     private(set) var volumes: [VolumeInfo] = []
+    var volumeSource: () -> [VolumeInfo] = VolumeInfo.mounted
+    let disks = DiskActions()
     var navigation = Navigation()
     private(set) var map = MapData()
     private(set) var scanTask: Task<Void, Never>?
@@ -128,7 +130,7 @@ import Observation
         loadRememberedScan()
     }
 
-    func refreshVolumes() { volumes = VolumeInfo.mounted() }
+    func refreshVolumes() { volumes = volumeSource() }
 
     // MARK: Scanning
 
