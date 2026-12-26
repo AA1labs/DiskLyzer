@@ -38,19 +38,12 @@ can do about it: green is safe to remove, striped amber is worth checking first,
 
 ## Ask before you delete
 
-![The chat sidebar: Claude suggests two folders to remove, each with a Move to Trash button](docs/images/chat.png)
+<img src="docs/images/chat.png" width="560" alt="The chat sidebar: Claude names three folders to delete, each with a Move to Trash button">
 
-Open the sidebar and ask about the folder you are in, or click any row to ask about that one.
+Ask Claude or Codex about any folder. Each one it suggests removing comes with a **Move to Trash** button, which turns
+into **Undo** after a click.
 
-- **Answers you can act on:** each folder it suggests removing gets its own row in the answer, with the size and a
-  **Move to Trash** button. After a click the same button is **Undo**.
-- **Checked against your scan:** a row appears only for a folder that is really there, with DiskLyzer's own safety mark
-  beside it. Protected folders cannot be removed, whatever the answer says.
-- **It only advises:** the AI cannot delete anything. Nothing moves until you click.
-- **Your choice of model:** Claude or Codex, through the command line tool you already have and your own login.
-
-It is optional, and it can be wrong, so read the reason before you click. The answer in the picture is a real one from
-Claude, about made-up folders.
+It is optional, uses the command line tool you already have, and only advises: nothing moves until you click.
 
 ## Install
 
