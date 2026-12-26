@@ -10,8 +10,9 @@ struct ScanHooks: Sendable {
 }
 
 public struct DiskScanner: Sendable {
-    private let workers: Int
-    private let protected: ProtectedPaths?
+    let workers: Int
+    let protected: ProtectedPaths?
+    var environment = ScanEnvironment()
     var hooks = ScanHooks()
 
     /// More than 8 workers wait for each other in the file system instead of reading.
@@ -28,7 +29,7 @@ public struct DiskScanner: Sendable {
     /// Partial updates while the disk is read, then one with `isComplete`. Ending the iteration
     /// stops the scan.
     public func scan(root: URL, control: ScanControl? = nil) -> AsyncThrowingStream<ScanUpdate, Error> {
-        let (workers, protected, hooks) = (workers, protected, hooks)
+        let (workers, protected, hooks, environment) = (workers, protected, hooks, environment)
         return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let session = ScanSession(hooks: hooks, control: control ?? ScanControl())
             continuation.onTermination = { _ in session.stop() }
@@ -37,8 +38,12 @@ public struct DiskScanner: Sendable {
                 do {
                     let start = try Root(root)
                     let builder = TreeBuilder(
-                        rootPath: start.path, protected: protected ?? .system(scanning: start.path), identity: start.identity)
-                    session.run(builder, root: start.path, workers: workers) { continuation.yield($0) }
+                        rootPath: start.path, protected: protected ?? .system(scanning: start.path), identity: start.identity,
+                        origin: environment.origin(of: start.identity.device))
+                    if let result = session.run(
+                        builder, root: start.path, workers: workers, send: { continuation.yield($0) }) {
+                        continuation.yield(result)
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -51,7 +56,7 @@ public struct DiskScanner: Sendable {
 }
 
 /// The checked starting folder, with symlinks resolved.
-private struct Root {
+struct Root {
     let path: String
     let identity: FileIdentity
 

@@ -27,6 +27,10 @@ extension AppModel {
         isComplete = true
         refreshVolumes()
         refreshLayout()
+        // Replaying a long history takes longer than scanning again.
+        if Date.now.timeIntervalSince(scan.finished) < 86400, let event = scan.snapshot.eventID {
+            watcher = watch(scan.snapshot.rootPath, event)
+        }
     }
 
     func rememberScan(now: Bool) {

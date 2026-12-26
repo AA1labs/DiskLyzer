@@ -8,6 +8,7 @@ enum ContentsCheck {
         var folders = 0
         var allocated: UInt64 = 0
         var changed = false
+        var newest: UInt32 = 0
     }
 
     /// Refuses an item that now holds a Git repository, a mounted volume or an unreadable folder.
@@ -29,11 +30,13 @@ enum ContentsCheck {
         let own = Stamp(seconds: info.st_mtimespec.tv_sec, nanoseconds: info.st_mtimespec.tv_nsec)
         if window.contains(own) { throw changed }
         if !scanned.isFolder {
-            guard allocatedSize(path) == scanned.allocated else { throw changed }
+            guard allocatedSize(path) == scanned.allocated,
+                  UInt32(clamping: own.seconds) <= scanned.newest else { throw changed }
             return
         }
         let now = try walk(path, window: window)
-        guard !now.changed, now.files == scanned.files, now.folders == scanned.folders,
+        // A rescan takes folders from memory, so what is newer than it recorded counts as changed.
+        guard !now.changed, now.newest <= scanned.newest, now.files == scanned.files, now.folders == scanned.folders,
               now.allocated == scanned.allocated else { throw changed }
     }
 
@@ -52,8 +55,10 @@ enum ContentsCheck {
             totals.files += Int(listing.files)
             totals.allocated += listing.allocated
             totals.changed = totals.changed || listing.changed
+            totals.newest = max(totals.newest, listing.modified)
             for kid in listing.kids where kid.isFolder {
                 totals.folders += 1
+                totals.newest = max(totals.newest, kid.modified)
                 let name = listing.names[kid.nameAt..<kid.nameAt + kid.nameLength]
                 queue.append(folder + [UInt8(ascii: "/")] + name)
             }

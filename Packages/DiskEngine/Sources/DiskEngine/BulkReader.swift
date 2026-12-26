@@ -23,6 +23,8 @@ private struct Entry {
     var bytes: UInt64 = 0
     var modified: UInt32 = 0
     var changedAt = Stamp(seconds: 0, nanoseconds: 0)
+    /// When anything about the item last changed, its name and place included.
+    var statusChanged: Int64 = 0
 }
 
 /// Reads fields one after another and remembers if any would leave the entry.
@@ -77,6 +79,10 @@ private func decode(_ buffer: UnsafeRawBufferPointer, start: Int, end: Int) -> E
         entry.modified = UInt32(clamping: seconds)
         entry.changedAt = Stamp(seconds: Int(seconds), nanoseconds: Int(Int64(bitPattern: cursor.u64())))
     }
+    if common & 0x800 != 0 {
+        let seconds = Int(Int64(bitPattern: cursor.u64()))
+        entry.statusChanged = nanoseconds(seconds, Int(Int64(bitPattern: cursor.u64())))
+    }
     if common & 0x4_0000 != 0 { entry.flags = cursor.u32() }
     if common & 0x200_0000 != 0 { entry.inode = cursor.u64() }
     if folder & 0x4 != 0 { entry.isMounted = cursor.u32() != 0 }
@@ -123,8 +129,8 @@ final class BulkReader {
         defer { close(fd) }
         var want = attrlist()
         want.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
-        // Returned attributes, error, name, device, type, modification time, flags and inode.
-        want.commonattr = 0xA204_040B
+        // Returned attributes, error, name, device, type, modification and change time, flags and inode.
+        want.commonattr = 0xA204_0C0B
         want.dirattr = 0x4   // Mount status.
         want.fileattr = 0x5  // Link count and allocated size.
         want.forkattr = 0x1100  // Clone ID and number of clones.
@@ -173,6 +179,7 @@ final class BulkReader {
             listing.kids[listing.kids.count - 1].device = entry.device
             listing.kids[listing.kids.count - 1].inode = entry.inode
             listing.kids[listing.kids.count - 1].modified = entry.modified
+            listing.kids[listing.kids.count - 1].changedAt = entry.statusChanged
             return
         }
         listing.files += 1
@@ -182,6 +189,8 @@ final class BulkReader {
         let shared = (entry.links > 1 || entry.clones > 1) && entry.bytes > 0
             ? SharedSpace(device: entry.device, id: entry.clones > 1 ? entry.cloneID : entry.inode)
             : nil
+        // Every hard link is a name, and every clone beyond the first adds one.
+        let names = max(entry.links, 1) &+ max(entry.clones, 1) &- 1
         if entry.bytes >= bigFile {
             listing.addKid(name: name, isFolder: false)
             let last = listing.kids.count - 1
@@ -190,8 +199,10 @@ final class BulkReader {
             listing.kids[last].inode = entry.inode
             listing.kids[last].modified = entry.modified
             listing.kids[last].shared = shared
+            listing.kids[last].links = entry.links
+            listing.kids[last].names = names
         } else if let shared {
-            listing.smallShared.append((shared, entry.bytes))
+            listing.smallShared.append(SharedEntry(space: shared, bytes: entry.bytes, names: names))
         } else {
             listing.loose += entry.bytes
         }

@@ -26,28 +26,57 @@ struct UninstallOutcome {
         var id: String { path }
     }
 
+    /// One app of a removal.
+    struct Line: Identifiable {
+        let id: String
+        let name: String
+        /// Where the app is now, which is in the Trash once it moved.
+        let iconPath: String
+        let files: Int
+        /// Of the app and its files.
+        let bytes: UInt64
+        /// Why it was not moved. Nil if it was.
+        let reason: String?
+    }
+
     let restored: Bool
-    var apps = 0
+    /// The apps in the order they were moved. Empty after an undo.
+    private(set) var lines: [Line] = []
+    private(set) var apps = 0
     /// Files and folders other than the apps.
-    var files = 0
-    var bytes: UInt64 = 0
+    private(set) var files = 0
+    private(set) var bytes: UInt64 = 0
+    /// Files that stayed although their app moved, or what could not be put back.
     let problems: [Problem]
 
-    init(report: UninstallReport, apps selected: [InstalledApp], sizes: [String: UInt64]) {
+    var movedSomething: Bool { apps + files > 0 }
+
+    init(report: UninstallReport, apps selected: [InstalledApp], items: [RelatedItem], sizes: [String: UInt64]) {
         restored = false
-        let bundles = Set(selected.map(\.path))
-        for result in report.results where result.error == nil {
-            if bundles.contains(result.item.path) {
-                apps += 1
-                bytes += sizes[result.item.path] ?? 0
-            } else {
-                files += 1
-                bytes += result.item.bytes
-            }
+        let results = Dictionary(report.results.map { ($0.item.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let skipped = Dictionary(report.skipped.map { ($0.path, $0.reason) }, uniquingKeysWith: { first, _ in first })
+        let failed: (String) -> String? = { path in
+            guard let result = results[path] else { return skipped[path] ?? "It was not moved." }
+            return result.error
         }
-        problems = report.results.compactMap { result in
-            result.error.map { Problem(path: result.item.path, reason: $0) }
-        } + report.skipped.map { Problem(path: $0.path, reason: $0.reason) }
+        let byOwner = Dictionary(grouping: items) { $0.owners.first ?? "" }
+        lines = selected.map { app in
+            let moved = (byOwner[app.path] ?? []).filter { failed($0.path) == nil }
+            return Line(id: app.path, name: app.name, iconPath: results[app.path]?.trashed?.path ?? app.path,
+                        files: moved.count, bytes: moved.reduce(sizes[app.path] ?? 0) { $0 + $1.bytes },
+                        reason: failed(app.path))
+        }
+        let gone = Set(lines.filter { $0.reason == nil }.map(\.id))
+        let moved = items.filter { failed($0.path) == nil }
+        apps = gone.count
+        files = moved.count
+        bytes = moved.reduce(selected.filter { gone.contains($0.path) }.reduce(0) { $0 + (sizes[$1.path] ?? 0) }) {
+            $0 + $1.bytes
+        }
+        // The files of an app that stayed need no line of their own.
+        problems = items.filter { $0.owners.allSatisfy(gone.contains) }.compactMap { item in
+            failed(item.path).map { Problem(path: item.path, reason: $0) }
+        }
     }
 
     init(restored report: UninstallReport, failed: [SkippedRemoval]) {
@@ -57,10 +86,16 @@ struct UninstallOutcome {
     }
 
     var title: String {
-        if restored { return "Put back \(Format.count(files, "item"))." }
-        if apps + files == 0 { return "Nothing was moved." }
-        return "Moved \(Format.count(apps, "app")) and \(Format.count(files, "file")) to the Trash "
-            + "(\(Format.bytes(bytes)))."
+        if restored { return "Put back \(Format.count(files, "item"))" }
+        if !movedSomething { return "Nothing was moved" }
+        return apps == lines.count ? "Moved \(Format.count(apps, "app")) to the Trash"
+            : "Moved \(apps) of \(Format.count(lines.count, "app")) to the Trash"
+    }
+
+    var detail: String? {
+        guard !restored, movedSomething else { return nil }
+        return "\(Format.count(files, "file")) went with them, \(Format.bytes(bytes)) in all. "
+            + "Space is freed when you empty the Trash."
     }
 }
 

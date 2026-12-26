@@ -13,6 +13,10 @@ import Observation
     }
     typealias ScanFunction = @Sendable (URL, ScanControl) -> AsyncThrowingStream<ScanUpdate, Error>
 
+    typealias RescanFunction = @Sendable (DiskSnapshot, ScanChanges, ScanControl)
+        -> AsyncThrowingStream<ScanUpdate, Error>
+    typealias WatchFunction = @Sendable (String, UInt64) -> (any ChangeSource)?
+
     var screen = Screen.start
     /// The scan's tree without what has since been removed.
     var snapshot: DiskSnapshot?
@@ -98,9 +102,13 @@ import Observation
     let memory: ScanMemory
     let stopQuestions: @Sendable () async -> Void
     private let scanFolder: ScanFunction
+    private let rescanFolder: RescanFunction
+    let watch: WatchFunction
+    /// Knows what changed since the open scan, so that a rescan can leave the rest unread.
+    var watcher: (any ChangeSource)?
 
     init(ask run: AskFunction? = nil, cleaner: Cleaner = Cleaner(), defaults: UserDefaults = .standard,
-         scanFolder: @escaping ScanFunction = { DiskScanner().scan(root: $0, control: $1) },
+         scanFolder: ScanFunction? = nil, rescanFolder: RescanFunction? = nil, watch: WatchFunction? = nil,
          uninstall: UninstallModel? = nil, quick: QuickCleanModel? = nil, duplicates: DuplicatesModel? = nil,
          leftovers: SweepModel? = nil, installers: SweepModel? = nil, trash: TrashModel? = nil,
          store: ScanStore? = nil) {
@@ -110,7 +118,12 @@ import Observation
         self.leftovers = leftovers ?? SweepModel(kind: .leftovers)
         self.installers = installers ?? SweepModel(kind: .installers)
         self.trash = trash ?? TrashModel()
-        self.scanFolder = scanFolder
+        self.scanFolder = scanFolder ?? { DiskScanner().scan(root: $0, control: $1) }
+        self.rescanFolder = rescanFolder ?? { DiskScanner().rescan(from: $0, changes: $1, control: $2) }
+        // A made-up scan has nothing on the disk to watch.
+        let real: WatchFunction = { ChangeWatcher(root: $0, since: $1) }
+        let none: WatchFunction = { _, _ in nil }
+        self.watch = watch ?? (scanFolder == nil ? real : none)
         self.uninstall = uninstall ?? UninstallModel()
         let client = AssistantClient()
         ask = AskModel(run: run ?? { client.ask($0, prompt: $1, lookInside: $2, model: $3) }, defaults: defaults)
@@ -145,8 +158,15 @@ import Observation
             || duplicates.isMoving || leftovers.isRemoving || installers.isRemoving
     }
 
-    func scan(_ url: URL) {
+    /// A rescan of the open scan's folder reads only what changed, unless `full` or the changes
+    /// are not known.
+    func scan(_ url: URL, full: Bool = false) {
         guard !isRemoving else { return }
+        let path = Self.realPath(url)
+        var previous: (tree: DiskSnapshot, watcher: any ChangeSource)?
+        if !full, isComplete, let base, base.rootPath == path, let watcher, watcher.state == .ready {
+            previous = (base, watcher)
+        }
         scanTask?.cancel()
         memory.flush()
         discardResults()
@@ -154,11 +174,20 @@ import Observation
         scanControl = ScanControl()
         scanNumber += 1
         refreshVolumes()
-        let path = url.resolvingSymlinksInPath().path
-        volume = volumes.first { $0.url.path == path }
+        let resolved = url.resolvingSymlinksInPath().path
+        volume = volumes.first { $0.url.path == resolved }
         screen = .start
         scanning = ScanProgress(url: url, used: volume.flatMap { ScanGauge.used(total: $0.total, free: $0.free) })
-        start(url)
+        // Watching begins before the scan, so that nothing falls between them.
+        watcher = watch(path, ChangeWatcher.currentEventID())
+        start(url, from: previous)
+    }
+
+    /// The path as the engine writes it.
+    private static func realPath(_ url: URL) -> String {
+        guard let real = realpath(url.path, nil) else { return url.path }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     /// Forgets the tree and everything that refers to it.
@@ -190,13 +219,22 @@ import Observation
         collector.reset()
         files.reset()
         duplicates.reset()
+        watcher = nil
     }
 
-    private func start(_ url: URL) {
-        let stream = scanFolder(url, scanControl)
-        scanTask = Task { [weak self] in
+    private func start(_ url: URL, from previous: (tree: DiskSnapshot, watcher: any ChangeSource)?) {
+        let control = scanControl
+        let stream = previous == nil ? scanFolder(url, control) : nil
+        scanTask = Task { [weak self, scanFolder, rescanFolder] in
+            var updates = stream
+            if let previous {
+                let changes = await previous.watcher.changes()
+                if Task.isCancelled { return }
+                updates = changes.map { rescanFolder(previous.tree, $0, control) } ?? scanFolder(url, control)
+            }
+            guard let updates else { return }
             do {
-                for try await update in stream {
+                for try await update in updates {
                     if Task.isCancelled { return }
                     self?.receive(update)
                 }
@@ -310,6 +348,11 @@ import Observation
         if let rootURL, isComplete, screen == .browser { scan(rootURL) }
     }
 
+    /// Reads every folder again.
+    func fullRescan() {
+        if let rootURL, isComplete { scan(rootURL, full: true) }
+    }
+
     /// A running scan goes on behind the start screen.
     func showStart() {
         guard !isRemoving else { return }
@@ -342,7 +385,7 @@ import Observation
         ask.cancel()
         duplicates.stop()
         screen = .quickClean
-        quick.open()
+        quick.open(trashIsStale: status(of: .trash) == .notChecked)
     }
 
     /// Leftovers and Old Installers need no scan, and wait for a running one.
@@ -352,7 +395,7 @@ import Observation
         duplicates.stop()
         let list = kind == .leftovers ? leftovers : installers
         screen = kind == .leftovers ? .leftovers : .installers
-        list.open()
+        list.open(appsMovedAt: uninstall.trashMovedAt)
     }
 
     /// What belongs to the view that was left does not carry over.

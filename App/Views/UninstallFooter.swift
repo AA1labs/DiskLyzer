@@ -6,7 +6,7 @@ struct UninstallFooter: View {
     let model: UninstallModel
 
     var body: some View {
-        if !model.ticked.isEmpty {
+        if !model.ticked.isEmpty && model.outcome == nil {
             VStack(alignment: .leading, spacing: 8) {
                 if !model.running.isEmpty { runningLine }
                 HStack(spacing: 10) {

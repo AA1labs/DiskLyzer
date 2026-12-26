@@ -58,9 +58,18 @@ public struct DiskSnapshot: Sendable {
     let started: Stamp
     /// Read back from a saved scan, so nothing in it may be removed until it is confirmed unchanged.
     public internal(set) var isRemembered = false
+    /// What a rescan builds on. Nil for a picture of a running scan.
+    var recipe: ScanRecipe?
+    /// Made by a rescan that took unchanged folders from memory.
+    public internal(set) var isFastRescan = false
+    /// Bytes that a rescan may have counted twice.
+    public var uncertainBytes: UInt64 { recipe?.uncertain ?? 0 }
+    /// The last file system event before the scan, to watch from.
+    public var eventID: UInt64? { recipe.map(\.origin.eventID) }
 
     init(rootPath: String, nodes: [Node], names: [UInt8], candidates: [UInt32], unreadable: Int,
-         started: Stamp) {
+         started: Stamp, recipe: ScanRecipe? = nil) {
+        self.recipe = recipe
         self.rootPath = rootPath
         self.nodes = nodes
         self.names = names
@@ -207,6 +216,8 @@ public struct DiskSnapshot: Sendable {
     private mutating func discard(_ id: NodeID) {
         let gone = nodes[Int(id)]
         unlink(id)
+        // The folder's listing is no longer what was read.
+        recipe?.nodes[Int(gone.parent)].state.insert(.stale)
         var doomed = [id]
         while let next = doomed.popLast() {
             doomed.append(contentsOf: childIDs(of: next))

@@ -110,6 +110,7 @@ struct QuickCleanView: View {
             Divider().overlay(Palette.separator)
             HStack(spacing: 10) {
                 Spacer()
+                CheckAge(time: quick.checkedAt)
                 Button("Check Again") { quick.checkAgain() }.disabled(quick.isRemoving)
                 Button(quick.selected.isEmpty ? "Free Space..." : "Free \(Format.bytes(quick.selectedBytes))...") {
                     quick.askToDelete()

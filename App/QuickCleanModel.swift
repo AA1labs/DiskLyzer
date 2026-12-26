@@ -74,6 +74,8 @@ struct QuickCleanOutcome {
     private(set) var trashLook: TrashLook?
     private(set) var isFinding = false
     private(set) var isRemoving = false
+    /// When the last search ran to its end. Nil before that.
+    private(set) var checkedAt: CheckTime?
     private(set) var confirmation: QuickCleanConfirmation?
     private(set) var outcome: QuickCleanOutcome?
     /// When something was last deleted, to tell that a scan is out of date.
@@ -125,11 +127,19 @@ struct QuickCleanOutcome {
 
     // MARK: Finding
 
-    func open() {
+    /// Shows what was found earlier in this session, without searching again.
+    func open(trashIsStale: Bool = false) {
         guard !isRemoving else { return }
-        unticked = []
         outcome = nil
-        find()
+        guard checkedAt != nil else {
+            unticked = []
+            return find()
+        }
+        safeRows.removeAll { !FileCheck.exists($0.id) }
+        cacheRows.removeAll { !FileCheck.exists($0.id) }
+        if trashIsStale { trash = .unknown }
+        subject = nil
+        refreshRunning()
     }
 
     func checkAgain() {
@@ -168,6 +178,7 @@ struct QuickCleanOutcome {
         trash = .looking
         tickedCaches = []
         confirmation = nil
+        checkedAt = nil
         isFinding = true
         (search, summary, wasStopped, foundBytes) = (nil, nil, false, 0)
         (expanded, subject, looksInside) = (nil, nil, false)
@@ -188,6 +199,7 @@ struct QuickCleanOutcome {
 
     private func end() {
         isFinding = false
+        checkedAt = CheckTime()
         let seconds = Int(((ContinuousClock.now - started) / .seconds(1)).rounded())
         let skips = skipped.isEmpty ? "" : ", \(skipped.count) skipped"
         summary = "Checked \(Format.count(search?.total ?? 0, "place")) in \(seconds) s\(skips)"

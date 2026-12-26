@@ -25,6 +25,31 @@ enum ArchiveCheck {
         }
     }
 
+    /// What a rescan adds up from the recipe cannot overflow, and every id names the right thing.
+    static func recipe(_ recipe: ScanRecipe, nodes: [Node]) throws {
+        guard recipe.nodes.count == nodes.count, recipe.uncertain <= sizeLimit else { throw ArchiveError.damaged }
+        var bytes: UInt64 = 0
+        var files: UInt64 = 0
+        func add(_ more: UInt64) throws {
+            guard more <= sizeLimit - bytes else { throw ArchiveError.damaged }
+            bytes += more
+        }
+        for node in recipe.nodes {
+            try add(node.loose)
+            try add(node.allocated)
+            files += UInt64(node.files)
+        }
+        guard files <= UInt64(UInt32.max) else { throw ArchiveError.damaged }
+        for (id, entry) in recipe.big {
+            guard Int(id) < nodes.count, !nodes[Int(id)].flags.contains(.folder), entry.bytes <= sizeLimit
+            else { throw ArchiveError.damaged }
+        }
+        for (id, entries) in recipe.small {
+            guard Int(id) < nodes.count, nodes[Int(id)].flags.contains(.folder) else { throw ArchiveError.damaged }
+            for entry in entries { try add(entry.bytes) }
+        }
+    }
+
     /// Every node on its own, and against its parent, which always comes first.
     private static func records(_ nodes: [Node], names: [UInt8]) throws {
         var depth = [UInt16](repeating: 0, count: nodes.count)

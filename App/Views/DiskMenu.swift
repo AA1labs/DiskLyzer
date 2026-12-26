@@ -9,6 +9,9 @@ struct DiskMenuItems: View {
     var volume: VolumeInfo?
 
     var body: some View {
+        if model.canForget(url) {
+            Button("Full Rescan") { model.scan(url, full: true) }
+        }
         Button("Forget Last Scan") { model.forgetLastScan() }
             .disabled(!model.canForget(url))
         Button("Show in Finder") { SystemActions.reveal(url.path) }

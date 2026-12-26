@@ -40,6 +40,22 @@ backups. It holds file and folder names and sizes, and is never sent anywhere. A
 adds the scan's date to the prompt. In Settings, **Remember the last scan** turns it off and deletes the file,
 and **Forget Last Scan** deletes it and closes the scan.
 
+## Rescan
+
+**Rescan** reads only the folders that changed since the scan and takes the rest from memory, so it is much
+quicker. While the app runs, macOS tells it which folders changed. Those folder paths are kept in memory only
+and nothing is sent anywhere. After a relaunch, changes since a scan less than a day old are asked for in the
+background, and the wait is never yours: if the answer is not in yet, everything is read.
+
+Everything is also read when so much changed that it is quicker, after a macOS update, more than a week after
+the last scan that read everything, or when macOS cannot say for certain what changed. **Full Rescan**
+(Option-Command-R, or the disk's "..." menu) does so whenever you like.
+
+A fast rescan can differ a little from a full scan. A file under 1 MB that an app still holds open, and changes
+inside it, show up once it is closed. A small file given a second name or copied as a clone may be counted
+twice; if this could add up to more than 50 MB, everything is read. Before anything is removed, it is checked
+again on disk.
+
 ## Using it
 
 - Click a segment to enter a folder and the centre to go up. Right-click for Ask, Add to Review List, Reveal in Finder,
@@ -95,13 +111,14 @@ Tick one or more to see the files that belong to them.
 ## Leftovers and Old Installers
 
 Both open from the start screen and need no scan. Nothing is ticked at first, everything is **Check first**,
-and **Move to Trash** has one **Undo** for the batch.
+and **Move to Trash** has one **Undo** for the batch. What was found, here and in Quick Clean, stays until you
+quit, with its age beside **Check Again**.
 
 - **Leftovers** lists files in `~/Library` that are named after an app identifier (such as
   `com.example.app`) for which no app is found: in the Applications folders, on mounted drives, by Launch
   Services, by Spotlight, among plug-ins, background items and running apps. Parts of installed apps are left
   out. Files of the same maker or developer team as an installed app are listed under **Check first: may be
-  shared** and are ticked one at a time. Apple's files and plain names such as `Slack` are never listed. An
+  shared**, with a **Select All** of their own that the first one never touches. Apple's files and plain names such as `Slack` are never listed. An
   app on a drive that is not connected can look deleted.
 - Each leftover is checked again just before it moves. It stays if its app is now installed or running, or if
   it changed since it was found.

@@ -72,17 +72,16 @@ final class SweepHome: Sendable {
         #expect(!model.canMove)
     }
 
-    @Test func aGroupTicksAllItsFilesButNeverASharedOne() async throws {
+    @Test func aGroupTicksAllItsFilesAndNoOthers() async throws {
         let home = try SweepHome()
         defer { home.mac.remove() }
         let model = await opened(home, .leftovers)
         model.toggle(model.groups[0])
         #expect(model.ticked == Set(model.groups[0].items.map(\.path)) && model.canMove)
         model.toggle(model.groups[0])
-        model.toggle(model.groups[1])
         #expect(model.ticked.isEmpty)
-        model.toggle(model.groups[1].items[0].path)
-        #expect(model.ticked.count == 1)
+        model.toggle(model.groups[1])
+        #expect(model.ticked == Set(model.groups[1].items.map(\.path)))
         model.checkAgain()
         await model.task?.value
         #expect(model.ticked.isEmpty)
@@ -92,15 +91,15 @@ final class SweepHome: Sendable {
         let home = try SweepHome()
         defer { home.mac.remove() }
         let model = await opened(home, .installers)
-        #expect(model.tickState == .none && model.selectable.count == 2)
+        #expect(model.tickState() == .none && model.selectable().count == 2)
         model.toggle(model.rows[0].path)
-        #expect(model.tickState == .some)
+        #expect(model.tickState() == .some)
         model.toggleAll()
-        #expect(model.tickState == .all && model.ticked.count == 2)
+        #expect(model.tickState() == .all && model.ticked.count == 2)
         model.toggleAll()
-        #expect(model.tickState == .none && model.ticked.isEmpty)
+        #expect(model.tickState() == .none && model.ticked.isEmpty)
         model.toggleAll()
-        #expect(model.tickState == .all)
+        #expect(model.tickState() == .all)
     }
 
     @Test func selectAllClearsTheOutcome() async throws {
@@ -138,18 +137,72 @@ final class SweepHome: Sendable {
         #expect(model.moving == nil)
     }
 
+    @Test func sharedLeftoversHaveASelectAllOfTheirOwn() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .leftovers)
+        let group = try #require(model.groups.last)
+        #expect(group.shared != nil)
+        model.toggleAll(shared: true)
+        #expect(model.ticked == Set(group.items.map(\.path)) && model.tickState(shared: true) == .all)
+        #expect(model.tickState() == .none)
+        model.toggle(group)
+        #expect(model.ticked.isEmpty && model.tickState(shared: true) == .none)
+        model.toggle(group)
+        await model.moveToTrash()
+        #expect(!home.mac.exists("Home/Library/Caches/com.made.other") && model.items.count == 2)
+    }
+
+    @Test func openingAgainKeepsWhatWasFoundUntilAskedToCheck() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .leftovers)
+        let group = model.groups[0]
+        model.toggle(group)
+        try home.mac.file("Home/Library/Caches/org.gone.writer/x")
+        try FileManager.default.removeItem(atPath: group.items[0].path)
+        model.close()
+        model.open()
+        #expect(!model.isFinding && model.items.count == 2 && model.ticked == [group.items[1].path])
+        model.checkAgain()
+        await model.task?.value
+        #expect(model.items.count == 3)
+    }
+
+    @Test func anAppRemovedSinceMakesItSearchAgain() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .leftovers)
+        model.open(appsMovedAt: .now)
+        #expect(model.isFinding)
+        await model.task?.value
+    }
+
+    @Test func aStoppedSearchStartsOver() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = home.model(.installers)
+        model.open()
+        model.stop()
+        #expect(model.wasStopped && model.checkedAt == nil)
+        model.open()
+        #expect(model.isFinding)
+        await model.task?.value
+        #expect(model.checkedAt != nil && model.items.count == 2)
+    }
+
     @Test func selectAllNeverTouchesSharedLeftovers() async throws {
         let home = try SweepHome()
         defer { home.mac.remove() }
         let model = await opened(home, .leftovers)
         let shared = try #require(model.groups.last?.items.first?.path)
         model.toggleAll()
-        #expect(model.tickState == .all && model.ticked.count == 2 && !model.ticked.contains(shared))
+        #expect(model.tickState() == .all && model.ticked.count == 2 && !model.ticked.contains(shared))
         model.toggle(shared)
         model.toggleAll()
-        #expect(model.ticked == [shared] && model.tickState == .none)
+        #expect(model.ticked == [shared] && model.tickState() == .none)
         model.toggleAll()
-        #expect(model.ticked.count == 3 && model.tickState == .all)
+        #expect(model.ticked.count == 3 && model.tickState() == .all)
     }
 
     @Test(arguments: [false, true])
@@ -176,7 +229,7 @@ final class SweepHome: Sendable {
             windowNumber: window.windowNumber, context: nil, characters: "a",
             charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
         #expect(window.performKeyEquivalent(with: event) == !typing)
-        #expect(model.tickState == (typing ? .none : .all))
+        #expect(model.tickState() == (typing ? .none : .all))
     }
 
     @Test func movingAndUndoRestoreTheFiles() async throws {

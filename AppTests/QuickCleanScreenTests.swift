@@ -77,6 +77,24 @@ final class SampleHome: Sendable {
         #expect(sample.trashOpened.withLock { $0 } == [sample.home + "/.Trash"])
     }
 
+    @Test func openingAgainKeepsTheListAndItsTicks() async throws {
+        let sample = try SampleHome()
+        defer { sample.fixture.remove() }
+        let model = await found(sample)
+        model.toggle(row("npm cache", in: model))
+        let gone = row("com.example.app", in: model)
+        try FileManager.default.removeItem(atPath: gone.id)
+        model.close()
+        sample.run(["com.example.chat"])
+        model.open(trashIsStale: true)
+        #expect(!model.isFinding && model.checkedAt != nil && model.trash == .unknown)
+        #expect(!model.isTicked(row("npm cache", in: model)) && !model.cacheRows.contains { $0.id == gone.id })
+        #expect(model.blockedNote(row("com.example.chat", in: model)) != nil)
+        model.checkAgain()
+        #expect(model.isFinding)
+        await model.task?.value
+    }
+
     @Test func selectAllWorksOneSectionAtATime() async throws {
         let sample = try SampleHome()
         defer { sample.fixture.remove() }

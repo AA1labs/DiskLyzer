@@ -8,6 +8,10 @@ import Observation
 
     private(set) var apps: [InstalledApp] = []
     private(set) var sizes: [String: UInt64] = [:]
+    /// The sizes the list is sorted by. They change once all are known, so that rows do not jump
+    /// while they are measured.
+    private var settledSizes: [String: UInt64] = [:]
+    private(set) var isMeasuring = false
     /// Shown while the first reading of the apps is still going on.
     private(set) var earlyPaths: [String] = []
     private(set) var isLoading = false
@@ -85,10 +89,15 @@ import Observation
     }
 
     private func receive(_ found: InstalledAppScan) {
+        // An app that is still the same one keeps its size, so opening the screen again is quick.
+        let before = Dictionary(apps.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        sizes = sizes.filter { path, _ in
+            guard let old = before[path], let new = found.apps.first(where: { $0.path == path }) else { return false }
+            return old.identity == new.identity && old.version == new.version
+        }
         apps = found.apps
         unreadableFolders = found.unreadable
         isLoading = false
-        sizes = [:]
         ticked.formIntersection(apps.map(\.path))
         indexTask = Task { [finder, apps] in try? await finder.index(installed: apps) }
         measure()
@@ -96,13 +105,21 @@ import Observation
     }
 
     private func measure() {
+        settledSizes = sizes
+        isMeasuring = true
         sizeTask = Task { [weak self, discovery, apps] in
-            for app in apps {
+            for app in apps where self?.sizes[app.path] == nil {
                 let size = try? await discovery.size(of: app.path)
                 if Task.isCancelled { return }
                 self?.sizes[app.path] = size
             }
+            self?.endMeasuring()
         }
+    }
+
+    private func endMeasuring() {
+        settledSizes = sizes
+        isMeasuring = false
     }
 
     /// Waits for everything that was started.
@@ -122,7 +139,7 @@ import Observation
         let found = wanted.isEmpty ? apps : apps.filter { $0.name.localizedCaseInsensitiveContains(wanted) }
         switch sort {
         case .name: return found
-        case .size: return found.sorted { (sizes[$0.path] ?? 0) > (sizes[$1.path] ?? 0) }
+        case .size: return found.sorted { (settledSizes[$0.path] ?? 0) > (settledSizes[$1.path] ?? 0) }
         case .lastUsed: return found.sorted { ($0.lastUsed ?? .distantPast) > ($1.lastUsed ?? .distantPast) }
         }
     }
@@ -135,7 +152,7 @@ import Observation
 
     /// A move that never ends, for checking the screen. Nothing is moved.
     func showSampleMoving() {
-        moving = TrashMove(items: summary.apps + summary.files, bytes: summary.bytes)
+        moving = TrashMove(items: 9, bytes: 630_700_000, done: 2, steps: 5, name: "Paper Plane")
     }
     #endif
 
@@ -232,9 +249,14 @@ import Observation
         refreshRunning()
         guard canMove, isSettled else { return }
         let (chosen, items, measured) = (selected, chosenItems, sizes)
-        moving = TrashMove(items: chosen.count + items.count, bytes: summary.bytes)
-        let report = await uninstaller.remove(apps: chosen, items: items)
-        let moved = UninstallOutcome(report: report, apps: chosen, sizes: measured)
+        moving = TrashMove(items: chosen.count + items.count, bytes: summary.bytes,
+                           steps: chosen.count + (items.isEmpty ? 0 : 1), name: chosen.first?.name)
+        let report = await uninstaller.remove(apps: chosen, items: items) { done in
+            Task { @MainActor [weak self] in
+                self?.show(done, name: done < chosen.count ? chosen[done].name : "the files")
+            }
+        }
+        let moved = UninstallOutcome(report: report, apps: chosen, items: items, sizes: measured)
         outcome = moved
         if report.results.contains(where: { $0.error == nil }) {
             batches.append(Batch(report: report, bytes: moved.bytes, at: .now))
@@ -245,6 +267,18 @@ import Observation
         ticked.subtract(gone)
         choices = [:]
         finishChange()
+    }
+
+    /// Progress can arrive late, so it never goes back or outlives the move.
+    private func show(_ done: Int, name: String) {
+        guard let now = moving, !now.isUndo, done > now.done else { return }
+        moving?.done = done
+        moving?.name = name
+    }
+
+    /// Closes the result. What could not be moved is still ticked.
+    func dismissOutcome() {
+        if !isRemoving { outcome = nil }
     }
 
     /// What an undo would put back.

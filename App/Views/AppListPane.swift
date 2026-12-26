@@ -23,6 +23,10 @@ struct AppListPane: View {
                 ForEach(model.sortChoices, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            if model.sort == .size && model.isMeasuring {
+                Text("Measuring. The list is sorted when all sizes are known.")
+                    .font(.caption).foregroundStyle(Palette.secondary)
+            }
         }
         .padding(12)
     }

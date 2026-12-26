@@ -12,7 +12,7 @@ struct SweepList: View {
             if list.items.isEmpty && !list.isFinding {
                 if list.unreadable.isEmpty { empty }
             } else if list.kind == .installers {
-                selectAll
+                selectAll(shared: false)
                 ForEach(list.rows) { SweepLine(model: model, list: list, item: $0) }
             } else {
                 leftovers
@@ -36,20 +36,21 @@ struct SweepList: View {
         let shared = groups.filter { $0.shared != nil }
         if !alone.isEmpty {
             heading("Not found on this Mac")
-            selectAll
+            selectAll(shared: false)
             ForEach(alone) { group($0) }
         }
         if !shared.isEmpty {
             heading("Check first: may be shared")
-            Text("Something installed may use these too. Tick them one at a time.")
+            Text("Something installed may use these too, so look through them before you tick them.")
                 .font(.callout).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            selectAll(shared: true)
             ForEach(shared) { group($0) }
         }
     }
 
-    @ViewBuilder private var selectAll: some View {
-        if list.selectable.count > 1 {
-            SelectAllBox(state: list.tickState) { list.toggleAll() }
+    @ViewBuilder private func selectAll(shared: Bool) -> some View {
+        if list.selectable(shared: shared).count > 1 {
+            SelectAllBox(state: list.tickState(shared: shared)) { list.toggleAll(shared: shared) }
                 .disabled(list.isFinding || list.isRemoving)
         }
     }
@@ -66,13 +67,11 @@ struct SweepList: View {
 
     @ViewBuilder private func group(_ group: SweepGroup) -> some View {
         HStack(spacing: 10) {
-            if group.shared == nil {
-                Toggle(isOn: Binding(get: { list.isTicked(group) }, set: { _ in list.toggle(group) })) {
-                    Text("All files of \(DisplayText.escaped(group.name))")
-                }
-                .toggleStyle(RowCheckboxStyle(boxOnly: true))
-                .disabled(list.isRemoving)
+            Toggle(isOn: Binding(get: { list.isTicked(group) }, set: { _ in list.toggle(group) })) {
+                Text("All files of \(DisplayText.escaped(group.name))")
             }
+            .toggleStyle(RowCheckboxStyle(boxOnly: true))
+            .disabled(list.isRemoving)
             VStack(alignment: .leading, spacing: 1) {
                 Text(DisplayText.escaped(group.name)).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                 Text(DisplayText.escaped(group.id)).font(.caption).foregroundStyle(Palette.secondary)

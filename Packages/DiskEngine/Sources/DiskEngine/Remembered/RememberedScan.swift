@@ -4,7 +4,7 @@ import Foundation
 public struct RememberedScan: Sendable {
     /// Raise this whenever the meaning of the node flags, marks, categories or rules changes, so
     /// that a scan judged by the old rules is not offered again. A test pins the raw values.
-    static let formatVersion: UInt32 = 1
+    static let formatVersion: UInt32 = 2
     static let magic = Array("DLZSCAN\0".utf8)
 
     /// Without what was removed. Read back from data, it is marked as remembered.

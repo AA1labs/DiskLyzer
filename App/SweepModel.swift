@@ -56,8 +56,9 @@ struct SweepOutcome {
     private(set) var progress: SweepProgress?
     private(set) var isFinding = false
     private(set) var wasStopped = false
-    /// True once a search has run to its end.
-    private(set) var hasFinished = false
+    /// When the last search ran to its end. Nil before that.
+    private(set) var checkedAt: CheckTime?
+    var hasFinished: Bool { checkedAt != nil }
     /// What is on its way to the Trash, or back.
     private(set) var moving: TrashMove?
     var isRemoving: Bool { moving != nil }
@@ -105,10 +106,21 @@ struct SweepOutcome {
 
     // MARK: Finding
 
-    func open() {
+    /// Shows what was found earlier in this session, without searching again. An app moved to the
+    /// Trash or put back since `appsMovedAt` changes what is left over, so then it searches.
+    func open(appsMovedAt: ContinuousClock.Instant? = nil) {
         guard !isRemoving else { return }
         outcome = nil
-        find()
+        guard let checkedAt, checkedAt.isAfter(appsMovedAt) else { return find() }
+        dropMissing()
+    }
+
+    /// Leaves out what was removed by something else since the search.
+    private func dropMissing() {
+        items.removeAll { !FileCheck.exists($0.path) }
+        ticked.formIntersection(items.map(\.path))
+        if let expanded, !FileCheck.exists(expanded) { self.expanded = nil }
+        subject = nil
     }
 
     func checkAgain() {
@@ -135,7 +147,7 @@ struct SweepOutcome {
         unreadable = []
         (progress, expanded, subject, wasStopped) = (nil, nil, nil, false)
         chatKeys = [:]
-        hasFinished = false
+        checkedAt = nil
         isFinding = true
         announce("Looking for \(kind.title.lowercased())")
         task = Task { [weak self, sweeper] in
@@ -159,7 +171,7 @@ struct SweepOutcome {
 
     private func end() {
         isFinding = false
-        hasFinished = true
+        checkedAt = CheckTime()
         announce("Found \(Format.count(items.count, "item")), \(Format.bytes(foundBytes))")
     }
 
@@ -194,29 +206,29 @@ struct SweepOutcome {
 
     func isTicked(_ group: SweepGroup) -> Bool { group.items.allSatisfy { ticked.contains($0.path) } }
 
-    /// Never for a group that may be shared, whose files are ticked one at a time.
     func toggle(_ group: SweepGroup) {
-        guard !isRemoving, group.shared == nil else { return }
+        guard !isRemoving else { return }
         let paths = group.items.map(\.path)
         if isTicked(group) { ticked.subtract(paths) } else { ticked.formUnion(paths) }
         outcome = nil
     }
 
-    /// What Select All covers: every installer, or the leftovers that are not shared.
-    var selectable: [String] {
-        if kind == .installers { return rows.map(\.path) }
-        return groups.filter { $0.shared == nil }.flatMap(\.items).map(\.path)
+    /// What one Select All covers: every installer, or one of the two parts of the leftovers.
+    func selectable(shared: Bool = false) -> [String] {
+        if kind == .installers { return shared ? [] : rows.map(\.path) }
+        return groups.filter { ($0.shared != nil) == shared }.flatMap(\.items).map(\.path)
     }
 
-    var tickState: TickState {
-        let paths = selectable
+    func tickState(shared: Bool = false) -> TickState {
+        let paths = selectable(shared: shared)
         return TickState(ticked: paths.filter(ticked.contains).count, of: paths.count)
     }
 
-    /// Ticks all of them, or unticks them if all are ticked. Other ticks stay.
-    func toggleAll() {
-        guard !isRemoving, !isFinding, !selectable.isEmpty else { return }
-        if tickState == .all { ticked.subtract(selectable) } else { ticked.formUnion(selectable) }
+    /// Ticks all of one part, or unticks them if all are ticked. The other part stays as it is.
+    func toggleAll(shared: Bool = false) {
+        let paths = selectable(shared: shared)
+        guard !isRemoving, !isFinding, !paths.isEmpty else { return }
+        if tickState(shared: shared) == .all { ticked.subtract(paths) } else { ticked.formUnion(paths) }
         outcome = nil
     }
 

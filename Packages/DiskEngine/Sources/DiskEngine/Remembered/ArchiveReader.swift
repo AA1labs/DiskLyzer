@@ -58,13 +58,15 @@ extension RememberedScan {
         else { throw ArchiveError.notAScan }
         let body = UnsafeRawBufferPointer(rebasing: all[..<(all.count - digestSize)])
         var reader = ByteReader(buffer: body, at: magic.count)
-        guard try reader.get(UInt32.self) == formatVersion else { throw ArchiveError.wrongVersion }
+        let version = try reader.get(UInt32.self)
+        guard (1...formatVersion).contains(version) else { throw ArchiveError.wrongVersion }
         var hash = SHA256()
         hash.update(bufferPointer: body)
         guard hash.finalize().elementsEqual(all.suffix(digestSize)) else { throw ArchiveError.damaged }
 
         let facts = try readFacts(&reader)
         let tables = try readTables(&reader, volumes: volumes)
+        let recipe = version < 2 ? nil : try readRecipe(&reader, tables: tables)
         let nodeCount = Int(try reader.get(UInt32.self))
         let nameCount = try reader.get(UInt64.self)
         let candidateCount = Int(try reader.get(UInt32.self))
@@ -75,10 +77,11 @@ extension RememberedScan {
         let candidates = try (0..<candidateCount).map { _ in try reader.get(UInt32.self) }
         guard reader.remaining == 0 else { throw ArchiveError.damaged }
         try ArchiveCheck.tree(nodes, names: names, candidates: candidates)
+        if let recipe { try ArchiveCheck.recipe(recipe, nodes: nodes) }
 
         var snapshot = DiskSnapshot(rootPath: facts.rootPath, nodes: nodes, names: names,
                                     candidates: candidates, unreadable: facts.unreadable,
-                                    started: facts.started)
+                                    started: facts.started, recipe: recipe)
         snapshot.isRemembered = true
         return RememberedScan(snapshot: snapshot, finished: facts.finished, volume: facts.volume)
     }
@@ -127,6 +130,55 @@ extension RememberedScan {
             tables.categories.append(category)
         }
         return tables
+    }
+
+    private static func readRecipe(_ reader: inout ByteReader, tables: Tables) throws -> ScanRecipe? {
+        guard try reader.get(UInt8.self) != 0 else { return nil }
+        var recipe = ScanRecipe()
+        recipe.origin.eventID = try reader.get()
+        let known = try reader.get(UInt8.self) != 0
+        let uuid = try reader.take(16).loadUnaligned(as: uuid_t.self)
+        recipe.origin.volumeEvents = known ? UUID(uuid: uuid) : nil
+        recipe.origin.build = try reader.string()
+        let lastFull = Double(bitPattern: try reader.get(UInt64.self))
+        guard lastFull.isFinite, abs(lastFull) < 1e11 else { throw ArchiveError.damaged }
+        recipe.origin.lastFull = Date(timeIntervalSinceReferenceDate: lastFull)
+        recipe.uncertain = try reader.get()
+        let count = Int(try reader.get(UInt32.self))
+        try reader.require(count, of: 43)
+        recipe.nodes = []
+        recipe.nodes.reserveCapacity(count)
+        for _ in 0..<count {
+            var node = NodeRecipe()
+            node.loose = try reader.get()
+            node.allocated = try reader.get()
+            node.changedAt = try reader.get()
+            node.ownModified = try reader.get()
+            node.files = try reader.get()
+            node.modified = try reader.get()
+            node.links = try reader.get()
+            node.marks = Marks(rawValue: try reader.get())
+            node.state = ListingState(rawValue: try reader.get())
+            recipe.nodes.append(node)
+        }
+        for (id, entry) in try readShared(&reader, tables: tables) {
+            guard recipe.big.updateValue(entry, forKey: id) == nil else { throw ArchiveError.damaged }
+        }
+        for (id, entry) in try readShared(&reader, tables: tables) { recipe.small[id, default: []].append(entry) }
+        return recipe
+    }
+
+    private static func readShared(_ reader: inout ByteReader, tables: Tables) throws -> [(NodeID, SharedEntry)] {
+        let count = Int(try reader.get(UInt32.self))
+        try reader.require(count, of: 26)
+        return try (0..<count).map { _ in
+            let id = try reader.get(UInt32.self)
+            let device = Int(try reader.get(UInt16.self))
+            guard device < tables.devices.count else { throw ArchiveError.damaged }
+            let space = SharedSpace(device: tables.devices[device], id: try reader.get())
+            let bytes = try reader.get(UInt64.self)
+            return (id, SharedEntry(space: space, bytes: bytes, names: try reader.get()))
+        }
     }
 
     private static func readNodes(_ reader: inout ByteReader, count: Int, tables: Tables) throws -> [Node] {

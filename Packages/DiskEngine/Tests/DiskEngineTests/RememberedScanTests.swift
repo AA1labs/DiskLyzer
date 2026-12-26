@@ -118,7 +118,7 @@ private func compare(_ a: DiskSnapshot, _ b: DiskSnapshot, _ x: NodeID = 0, _ y:
             }
         }
         var version = data
-        version[8] = 2
+        version[8] = 3
         #expect(throws: ArchiveError.wrongVersion) { try RememberedScan(data: signed(version)) }
     }
 
@@ -176,7 +176,7 @@ private func compare(_ a: DiskSnapshot, _ b: DiskSnapshot, _ x: NodeID = 0, _ y:
 
     /// A failure here means the meaning of saved values changed: raise `formatVersion`.
     @Test func formatVersionMatchesTheRawValues() {
-        #expect(RememberedScan.formatVersion == 1)
+        #expect(RememberedScan.formatVersion == 2)
         let flags: [NodeFlags] = [.folder, .incomplete, .project, .inside, .flagged, .protectedSubtree,
                                   .protectedExact, .checkout, .containsKeep, .removed, .deviceSupport]
         #expect(flags.map(\.rawValue) == [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024])

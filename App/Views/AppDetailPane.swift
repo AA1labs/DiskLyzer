@@ -8,15 +8,16 @@ struct AppDetailPane: View {
 
     var body: some View {
         let groups = model.groups
-        if !groups.isEmpty {
+        // A result comes first, or it would stay hidden behind the apps that could not be moved.
+        if let outcome = model.outcome {
+            OutcomeView(app: app, model: model, outcome: outcome)
+        } else if !groups.isEmpty {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(groups) { GroupRows(model: model, group: $0) }
                 }
                 .padding(14)
             }
-        } else if let outcome = model.outcome {
-            OutcomeView(app: app, model: model, outcome: outcome)
         } else {
             Text("Tick apps to see what would be removed with them.")
                 .foregroundStyle(Palette.secondary)
@@ -97,45 +98,6 @@ private struct ItemLine: View {
             Text(Format.bytes(item.bytes)).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
         }
         .contentShape(Rectangle())
-    }
-}
-
-private struct OutcomeView: View {
-    let app: AppModel
-    let model: UninstallModel
-    let outcome: UninstallOutcome
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(outcome.title).font(.title3.weight(.light)).fixedSize(horizontal: false, vertical: true)
-                if !outcome.restored && outcome.apps + outcome.files > 0 {
-                    Text("Space is freed when you empty the Trash.").foregroundStyle(Palette.secondary)
-                    HStack(spacing: 8) {
-                        Button("Undo") { Task { await model.undo() } }
-                            .disabled(model.lastRemovedAt == nil || model.isRemoving)
-                        EmptyTrashButton(model: app)
-                    }
-                }
-                if !outcome.problems.isEmpty {
-                    Text(outcome.restored ? "Not put back" : "Not moved").fontWeight(.semibold).padding(.top, 6)
-                    ForEach(outcome.problems) { problem($0) }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-        }
-    }
-
-    private func problem(_ problem: UninstallOutcome.Problem) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(DisplayText.escaped((problem.path as NSString).lastPathComponent))
-                .lineLimit(1).truncationMode(.middle)
-            Text(DisplayText.escaped(problem.reason))
-                .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-        }
-        .contextMenu { Button("Show in Finder") { SystemActions.reveal(problem.path) } }
-        .accessibilityElement(children: .combine)
     }
 }
 

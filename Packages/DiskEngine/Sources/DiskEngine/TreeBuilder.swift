@@ -12,6 +12,11 @@ struct Kid: Sendable {
     var inode: UInt64 = 0
     /// Set for a file with several names or clones, whose space exists only once.
     var shared: SharedSpace?
+    /// A file's hard link count, and how many names share its space.
+    var links: UInt32 = 0
+    var names: UInt32 = 0
+    /// A folder's status change time.
+    var changedAt: Int64 = 0
 }
 
 struct SharedSpace: Hashable, Sendable {
@@ -24,7 +29,7 @@ struct Listing: Sendable {
     var names: [UInt8] = []
     var kids: [Kid] = []
     /// Shared files too small for a node.
-    var smallShared: [(space: SharedSpace, bytes: UInt64)] = []
+    var smallShared: [SharedEntry] = []
     /// Bytes of all files, shared or not.
     var allocated: UInt64 = 0
     /// Bytes of the other small files.
@@ -60,9 +65,12 @@ struct TreeBuilder {
     private var unreadable = 0
     /// Where a folder sits in the protected paths, for the few that lie on one.
     private var trie: [UInt32: Int] = [:]
+    private var recipe = ScanRecipe()
 
     /// `rootPath` must be absolute and free of symlinks.
-    init(rootPath: String, protected: ProtectedPaths, identity: FileIdentity = .init(device: 0, inode: 0)) {
+    init(rootPath: String, protected: ProtectedPaths, identity: FileIdentity = .init(device: 0, inode: 0),
+         origin: ScanOrigin = ScanOrigin()) {
+        recipe.origin = origin
         self.rootPath = rootPath
         self.protected = protected
         rootParts = pathComponents(rootPath)
@@ -121,6 +129,7 @@ struct TreeBuilder {
         nodes[i].marks = listing.marks
         if listing.marks.isSuperset(of: .bare) { nodes[i].marks.insert(.git) }
         judge(id)
+        record(listing, of: i)
         if listing.denied { unreadable += 1 }
         if listing.denied || listing.skipped { markIncomplete(id) }
 
@@ -140,6 +149,21 @@ struct TreeBuilder {
         grow(id, Growth(bytes: bytes, allocated: listing.allocated, files: listing.files, folders: folders,
                        modified: modified))
         return ids
+    }
+
+    /// Keeps what the node does not, so that the listing can be made again.
+    private mutating func record(_ listing: Listing, of i: Int) {
+        recipe.nodes[i].loose = listing.loose
+        recipe.nodes[i].allocated = listing.allocated
+        recipe.nodes[i].files = listing.files
+        recipe.nodes[i].modified = listing.modified
+        recipe.nodes[i].marks = listing.marks
+        var state = ListingState()
+        if listing.denied { state.insert(.denied) }
+        if listing.skipped { state.insert(.skipped) }
+        if listing.mounted { state.insert(.mounted) }
+        recipe.nodes[i].state = state
+        if !listing.smallShared.isEmpty { recipe.small[NodeID(i)] = listing.smallShared }
     }
 
     private mutating func addKid(_ kid: Kid, of parent: NodeID, names listed: [UInt8]) -> NodeID {
@@ -162,6 +186,17 @@ struct TreeBuilder {
         if !inherited.isDisjoint(with: [.flagged, .inside]) { node.flags.insert(.inside) }
         names.append(contentsOf: name)
         nodes.append(node)
+        var record = NodeRecipe()
+        if kid.isFolder {
+            record.ownModified = kid.modified
+            record.changedAt = kid.changedAt
+        } else {
+            record.links = kid.links
+            if let shared = kid.shared {
+                recipe.big[id] = SharedEntry(space: shared, bytes: kid.bytes, names: kid.names)
+            }
+        }
+        recipe.nodes.append(record)
         nodes[Int(parent)].firstChild = id
         if inherited.contains(.protectedSubtree) { keep(id, .protectedSubtree) }
         if let at = trie[parent], let below = protected.child(of: at, named: String(decoding: name, as: UTF8.self)) {
@@ -271,7 +306,7 @@ struct TreeBuilder {
     /// The final picture. It shares storage with the builder, which must not be used afterwards.
     func finished() -> DiskSnapshot {
         DiskSnapshot(rootPath: rootPath, nodes: nodes, names: names, candidates: candidates,
-                     unreadable: unreadable, started: started)
+                     unreadable: unreadable, started: started, recipe: recipe)
     }
 
     /// A picture of a tree that is still growing. The storage is copied here, so that the cost

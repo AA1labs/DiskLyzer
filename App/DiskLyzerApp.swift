@@ -62,6 +62,8 @@ struct DiskLyzerApp: App {
                 Button(AppModel.homeTitle) { model.showStart() }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Rescan") { model.rescan() }.keyboardShortcut("r")
                     .disabled(model.scanning != nil)
+                Button("Full Rescan") { model.fullRescan() }.keyboardShortcut("r", modifiers: [.command, .option])
+                    .disabled(model.scanning != nil || model.screen != .browser)
             }
         }
         Window("About DiskLyzer", id: "about") {

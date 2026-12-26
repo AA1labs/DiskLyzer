@@ -119,6 +119,7 @@ struct SweepView: View {
                 Text("\(Format.count(list.ticked.count, "item")) ticked")
                     .monospacedDigit().foregroundStyle(Palette.secondary)
                 Spacer()
+                CheckAge(time: list.checkedAt)
                 Button("Check Again") { list.checkAgain() }.disabled(list.isRemoving || list.isFinding)
                 Button(moveTitle) { Task { await list.moveToTrash() } }
                     .buttonStyle(.appProminent)

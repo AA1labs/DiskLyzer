@@ -45,8 +45,12 @@ final class ScanSession: @unchecked Sendable {
     private var tickets = 0
     private var lastFinished: ContinuousClock.Instant
     private var stopped = false
+    private let plan: RescanPlan?
+    /// The folders a rescan read from the disk. Complete once `run` has returned.
+    private(set) var fresh: [(new: NodeID, old: NodeID?)] = []
 
-    init(hooks: ScanHooks, control: ScanControl) {
+    init(hooks: ScanHooks, control: ScanControl, plan: RescanPlan? = nil) {
+        self.plan = plan
         self.hooks = hooks
         self.control = control
         lastFinished = clock.now
@@ -79,16 +83,17 @@ final class ScanSession: @unchecked Sendable {
         lock.broadcast()
     }
 
-    /// Reads everything below `root` and returns when the last update was sent.
-    func run(_ start: TreeBuilder, root: String, workers: Int, send: (ScanUpdate) -> Void) {
+    /// Reads everything below `root`, sending partial updates, and returns the final one. Nil if
+    /// stopped.
+    func run(_ start: TreeBuilder, root: String, workers: Int, send: (ScanUpdate) -> Void) -> ScanUpdate? {
         lock.lock()
         builder = start
-        queue.push([WorkQueue.Job(id: 0, top: 0, path: Array(root.utf8))])
+        queue.push([WorkQueue.Job(id: 0, top: 0, path: Array(root.utf8), old: plan == nil ? nil : 0)])
         open = 1
         lastFinished = clock.now
         lock.unlock()
         for _ in 0..<workers { startWorker() }
-        report(send)
+        return report(send)
     }
 
     private func startWorker() {
@@ -109,7 +114,7 @@ final class ScanSession: @unchecked Sendable {
         active.max(by: { $0.key < $1.key }).map { String(decoding: $0.value.job.path, as: UTF8.self) }
     }
 
-    private func report(_ send: (ScanUpdate) -> Void) {
+    private func report(_ send: (ScanUpdate) -> Void) -> ScanUpdate? {
         var interval = hooks.interval
         var last = clock.now
         var reported: String?
@@ -137,9 +142,8 @@ final class ScanSession: @unchecked Sendable {
         let finished = queue.finished
         builder = nil
         lock.unlock()
-        if let snapshot {
-            send(ScanUpdate(snapshot: snapshot, isComplete: true, waitingOn: nil, currentFolder: nil,
-                            finishedFolders: finished))
+        return snapshot.map {
+            ScanUpdate(snapshot: $0, isComplete: true, waitingOn: nil, currentFolder: nil, finishedFolders: finished)
         }
     }
 
@@ -175,14 +179,22 @@ final class ScanSession: @unchecked Sendable {
     private func work() {
         let reader = BulkReader()
         while let (ticket, job) = next() {
-            hooks.willList?(String(decoding: job.path, as: UTF8.self))
-            let listing = reader.list(job.path) { self.isAbandoned(ticket) }
+            let remembered = job.old.flatMap { plan?.remembered($0, at: job.path) }
+            let listing: Listing
+            let olds: [NodeID?]
+            if let remembered {
+                (listing, olds) = remembered
+            } else {
+                hooks.willList?(String(decoding: job.path, as: UTF8.self))
+                listing = reader.list(job.path) { self.isAbandoned(ticket) }
+                olds = plan?.matches(for: listing, of: job.old, at: job.path) ?? []
+            }
             // An abandoned worker has been replaced, so it ends here.
-            guard add(listing, of: job, ticket: ticket) else { return }
+            guard add(listing, olds: olds, isFresh: remembered == nil, of: job, ticket: ticket) else { return }
         }
     }
 
-    private func add(_ listing: Listing, of job: WorkQueue.Job, ticket: Int) -> Bool {
+    private func add(_ listing: Listing, olds: [NodeID?], isFresh: Bool, of job: WorkQueue.Job, ticket: Int) -> Bool {
         // Paths are built before taking the lock.
         let prefix = job.path.last == UInt8(ascii: "/") ? job.path : job.path + [UInt8(ascii: "/")]
         let paths: [(Int, [UInt8])] = listing.kids.enumerated().compactMap { index, kid in
@@ -192,9 +204,12 @@ final class ScanSession: @unchecked Sendable {
         defer { lock.unlock() }
         guard active.removeValue(forKey: ticket) != nil, !stopped, let ids = builder?.add(listing, to: job.id)
         else { return false }
+        if isFresh && plan != nil { fresh.append((job.id, job.old)) }
         let urgent = queue.priority.map { builder?.isWithin(job.id, $0) ?? false } ?? false
-        queue.push(paths.map { WorkQueue.Job(id: ids[$0.0], top: job.id == 0 ? ids[$0.0] : job.top, path: $0.1) },
-                   urgent: urgent)
+        queue.push(paths.map {
+            WorkQueue.Job(id: ids[$0.0], top: job.id == 0 ? ids[$0.0] : job.top, path: $0.1,
+                          old: olds.isEmpty ? nil : olds[$0.0])
+        }, urgent: urgent)
         queue.done(job)
         isRootListed = isRootListed || job.id == 0
         open += paths.count - 1

@@ -20,7 +20,8 @@ import Foundation
         }
         await model.uninstall.ready()
         if state == "apps-moving" { model.uninstall.showSampleMoving() }
-        if state == "apps-removed" { await model.uninstall.moveToTrash() }
+        if state == "apps-partly" { chmod("\(root)/Applications/Sketch Board.app", 0o000) }
+        if state == "apps-removed" || state == "apps-partly" { await model.uninstall.moveToTrash() }
         await model.uninstall.ready()
     }
 

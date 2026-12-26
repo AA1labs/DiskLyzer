@@ -36,13 +36,16 @@ public struct Uninstaller: Sendable {
         self.recycler = recycler
     }
 
-    /// Bundles go first. An item stays unless every app that owns it has gone.
-    public func remove(apps: [InstalledApp], items: [RelatedItem]) async -> UninstallReport {
+    /// Bundles go first. An item stays unless every app that owns it has gone. `progress` hears how
+    /// many apps are over, before each app and before the items.
+    public func remove(apps: [InstalledApp], items: [RelatedItem],
+                       progress: @Sendable (Int) -> Void = { _ in }) async -> UninstallReport {
         let rules = protected ?? .system
         var results: [RemovalResult] = []
         var skipped: [SkippedRemoval] = []
         var gone: Set<String> = []
-        for app in apps {
+        for (index, app) in apps.enumerated() {
+            progress(index)
             if let reason = refusal(app, rules) {
                 skipped.append(SkippedRemoval(path: app.path, reason: reason))
                 continue
@@ -51,6 +54,7 @@ public struct Uninstaller: Sendable {
             results.append(result)
             if result.error == nil { gone.insert(app.path) }
         }
+        progress(apps.count)
         for item in items {
             if let reason = refusal(item, rules, gone: gone) {
                 skipped.append(SkippedRemoval(path: item.path, reason: reason))

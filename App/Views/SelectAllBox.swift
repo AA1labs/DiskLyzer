@@ -21,7 +21,7 @@ extension View {
     /// Command-A does what Select All does, unless a text field has the keyboard.
     func selectAllShortcut(_ list: SweepModel) -> some View {
         background(SelectAllKey {
-            guard !list.selectable.isEmpty else { return false }
+            guard !list.selectable().isEmpty else { return false }
             list.toggleAll()
             return true
         })

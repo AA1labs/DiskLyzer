@@ -7,6 +7,8 @@ struct WorkQueue {
         /// The child of the root that this folder is in, and 0 for the root itself.
         let top: NodeID
         let path: [UInt8]
+        /// The folder in the scan being built upon, if this is the same one.
+        var old: NodeID?
     }
 
     private var rest: Turns

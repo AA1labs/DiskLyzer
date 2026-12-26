@@ -20,6 +20,7 @@ private struct LiveTree {
     var nodes: [Node] = []
     var names: [UInt8] = []
     var candidates: [UInt32] = []
+    var recipe: ScanRecipe?
 
     init(_ snapshot: DiskSnapshot) {
         let old = snapshot.nodes
@@ -43,6 +44,18 @@ private struct LiveTree {
         candidates = snapshot.candidates.compactMap {
             old[Int($0)].flags.contains(.removed) ? nil : ids[Int($0)]
         }
+        recipe = snapshot.recipe.map { kept in
+            var out = kept
+            out.nodes = old.indices.filter { !old[$0].flags.contains(.removed) }.map { kept.nodes[$0] }
+            func renumbered<T>(_ source: [NodeID: T]) -> [NodeID: T] {
+                var moved: [NodeID: T] = [:]
+                for (id, value) in source where !old[Int(id)].flags.contains(.removed) { moved[ids[Int(id)]] = value }
+                return moved
+            }
+            out.big = renumbered(kept.big)
+            out.small = renumbered(kept.small)
+            return out
+        }
     }
 }
 
@@ -52,19 +65,28 @@ extension RememberedScan {
 
     /// The whole file: magic, version, contents and a checksum over all of it.
     public func data(volumes: VolumeIdentifiers = .mounted()) -> Data {
+        data(version: Self.formatVersion, volumes: volumes)
+    }
+
+    /// Version 1 has no recipe. It is written only by tests.
+    func data(version: UInt32, volumes: VolumeIdentifiers = .mounted()) -> Data {
         let tree = LiveTree(snapshot)
         var out = ByteWriter()
         out.bytes.reserveCapacity(tree.nodes.count * Self.nodeSize + tree.names.count + 4096)
         out.bytes.append(contentsOf: Self.magic)
-        out.put(Self.formatVersion)
+        out.put(version)
         writeFacts(&out)
         var devices: [Int32: UInt16] = [:]
         var order: [Int32] = []
-        for node in tree.nodes where devices[node.device] == nil {
-            devices[node.device] = UInt16(clamping: order.count)
-            order.append(node.device)
+        let shared = version < 2 ? [] : tree.recipe.map {
+            $0.big.values.map(\.space.device) + $0.small.values.joined().map(\.space.device)
+        } ?? []
+        for device in tree.nodes.map(\.device) + shared where devices[device] == nil {
+            devices[device] = UInt16(clamping: order.count)
+            order.append(device)
         }
         writeTables(&out, devices: order, volumes: volumes)
+        if version >= 2 { writeRecipe(&out, tree.recipe, devices: devices) }
         out.put(UInt32(tree.nodes.count))
         out.put(UInt64(tree.names.count))
         out.put(UInt32(tree.candidates.count))
@@ -98,6 +120,42 @@ extension RememberedScan {
         }
         out.put(UInt32(Category.allCases.count))
         for category in Category.allCases { out.put(category.rawValue) }
+    }
+
+    private func writeRecipe(_ out: inout ByteWriter, _ recipe: ScanRecipe?, devices: [Int32: UInt16]) {
+        out.put(UInt8(recipe == nil ? 0 : 1))
+        guard let recipe else { return }
+        out.put(recipe.origin.eventID)
+        out.put(UInt8(recipe.origin.volumeEvents == nil ? 0 : 1))
+        withUnsafeBytes(of: (recipe.origin.volumeEvents ?? UUID()).uuid) { out.bytes.append(contentsOf: $0) }
+        out.put(recipe.origin.build)
+        out.put(recipe.origin.lastFull.timeIntervalSinceReferenceDate.bitPattern)
+        out.put(recipe.uncertain)
+        out.put(UInt32(recipe.nodes.count))
+        for node in recipe.nodes {
+            out.put(node.loose)
+            out.put(node.allocated)
+            out.put(node.changedAt)
+            out.put(node.ownModified)
+            out.put(node.files)
+            out.put(node.modified)
+            out.put(node.links)
+            out.put(node.marks.rawValue)
+            out.put(node.state.rawValue)
+        }
+        // Sorted, so that the same scan is always written the same way.
+        func write(_ list: [(NodeID, SharedEntry)]) {
+            out.put(UInt32(list.count))
+            for (id, entry) in list {
+                out.put(id)
+                out.put(devices[entry.space.device] ?? 0)
+                out.put(entry.space.id)
+                out.put(entry.bytes)
+                out.put(entry.names)
+            }
+        }
+        write(recipe.big.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
+        write(recipe.small.sorted { $0.key < $1.key }.flatMap { folder, entries in entries.map { (folder, $0) } })
     }
 
     private func writeNodes(_ out: inout ByteWriter, _ nodes: [Node], devices: [Int32: UInt16]) {

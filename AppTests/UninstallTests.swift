@@ -132,6 +132,20 @@ private func twoApps() throws -> MadeUpMac {
         #expect(model.groups.isEmpty && !model.canMove && !model.isLoading)
     }
 
+    @Test func openingAgainKeepsTheSizesOfTheSameApps() async throws {
+        let mac = try twoApps()
+        defer { mac.remove() }
+        let model = await opened(mac)
+        let alpha = mac.path("Applications/Alpha.app")
+        let size = try #require(model.sizes[alpha])
+        try mac.app("Gamma")
+        try mac.file("Applications/Alpha.app/Contents/more", bytes: 500_000)
+        model.open()
+        #expect(model.apps.count == 2 && model.sizes.count == 2)
+        await model.ready()
+        #expect(model.sizes[alpha] == size && model.sizes.count == 3)
+    }
+
     @Test func multipleSelectionTicksOnlyWhatIsCertain() async throws {
         let mac = try twoApps()
         defer { mac.remove() }
@@ -190,7 +204,13 @@ private func twoApps() throws -> MadeUpMac {
         await model.moveToTrash()
         let outcome = try #require(model.outcome)
         #expect(outcome.apps == 1 && outcome.files == 2)
-        #expect(outcome.problems.count == 3 && outcome.problems.allSatisfy { !$0.reason.isEmpty })
+        // Its files stayed with it, which goes without saying.
+        #expect(outcome.problems.isEmpty && outcome.lines.map(\.id).count == 2)
+        #expect(outcome.lines.filter { $0.reason != nil }.count == 1 && outcome.title.hasPrefix("Moved 1 of 2 apps"))
+        #expect(outcome.lines.first { $0.reason == nil }?.iconPath.contains("/Trash/") == true)
+        #expect(!model.ticked.isEmpty)
+        model.dismissOutcome()
+        #expect(model.outcome == nil && model.groups.count == 1)
         #expect(mac.exists("Applications/Beta.app") && mac.exists("Home/Library/Caches/com.made.beta"))
         #expect(model.visibleApps.map(\.name) == ["Beta"])
     }
@@ -239,13 +259,30 @@ private func twoApps() throws -> MadeUpMac {
         #expect(bytes > 0 && model.moving == nil && model.nextUndo == nil)
         let move = Task { await model.moveToTrash() }
         await gate.reached()
-        #expect(model.moving == TrashMove(items: 2, bytes: bytes) && model.isRemoving)
+        #expect(model.moving == TrashMove(items: 2, bytes: bytes, steps: 2, name: "Locked") && model.isRemoving)
         gate.open()
         await move.value
         #expect(model.moving == nil && !model.isRemoving)
         #expect(model.nextUndo == TrashMove(items: 2, bytes: bytes, isUndo: true))
         await model.undo()
         #expect(model.moving == nil && model.nextUndo == nil)
+    }
+
+    @Test func rowsStayInPlaceWhileSizesAreMeasuredAgain() async throws {
+        let mac = try twoApps()
+        defer { mac.remove() }
+        let model = await opened(mac)
+        model.sort = .size
+        #expect(model.visibleApps.map(\.name) == ["Beta", "Alpha"] && !model.isMeasuring)
+        model.open()
+        var orders: Set<[String]> = []
+        for _ in 0..<200 {
+            orders.insert(model.visibleApps.map(\.name))
+            await Task.yield()
+        }
+        await model.ready()
+        orders.insert(model.visibleApps.map(\.name))
+        #expect(orders == [["Beta", "Alpha"]])
     }
 
     @Test func searchAndSort() async throws {
