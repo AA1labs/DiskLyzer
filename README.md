@@ -65,6 +65,9 @@ Or by hand:
 Either way, for a complete scan turn it on in **System Settings > Privacy & Security > Full Disk Access**, then
 reopen it. It works without this, but some folders cannot be read and show as hidden space.
 
+To uninstall apps that belong to the system, DiskLyzer asks Finder to move them. macOS asks once whether it may
+control Finder, and Finder asks for your password.
+
 Needs macOS 15 or later on a Mac with Apple silicon. The app is signed and notarized by Apple.
 
 ## How it treats your files

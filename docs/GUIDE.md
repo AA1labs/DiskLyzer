@@ -96,7 +96,8 @@ Two more views beside Sunburst and Bars, for the folder shown. Both need a finis
 ## Applications
 
 **Applications** on the start screen lists the apps in `/Applications` and `~/Applications` and needs no scan.
-Tick one or more to see the files that belong to them.
+Tick one or more to see the files that belong to them. The first time you open it, the list appears once
+all sizes are measured. Back works meanwhile. Later openings show the list at once.
 
 - Ticked from the start: files that carry the app's identifier, its container, and the shared folders only
   its signature declares. **Possibly related** (name, maker or shared matches) starts unticked. Apple's shared
@@ -104,8 +105,10 @@ Tick one or more to see the files that belong to them.
 - Items in `/Library` are listed under **Needs an administrator, not removed** and are never moved.
 - **Move to Trash** acts at once. A running app has to quit first (**Quit Apps** asks it in the usual way).
   Files of an app that could not be moved stay.
-- An app that needs an administrator is moved the way Finder does it, so macOS asks for your password.
-  Putting it back may need **Put Back** in Finder.
+- Apps that need an administrator are handed to Finder together, and you are asked for your password once.
+  The first time, macOS also asks whether DiskLyzer may control Finder (System Settings, Privacy & Security,
+  Automation). **Undo** asks Finder again. If Finder renamed an app in the Trash because of a name already
+  there, use **Put Back** in Finder.
 - **Undo**, or Command-Z, puts the whole removal back until you empty the Trash or quit the app.
 
 ## Leftovers and Old Installers
@@ -134,7 +137,8 @@ quit, with its age beside **Check Again**.
 Clean and in the message after a move to the Trash. It asks
 once, then deletes for good what was in the Trash when it asked, including things other apps put there.
 Items that arrive later, locked items and items without permission stay and are listed. Only `~/.Trash` is
-emptied. Trash on other drives and in iCloud is not. It needs Full Disk Access to read the Trash. Afterwards
+emptied. Trash on other drives and in iCloud is not. It needs Full Disk Access to read the Trash. If something
+stayed for lack of permission, **Empty with Finder...** empties all of the Trash, on other drives too. Afterwards
 there is no Undo for what was deleted.
 
 ## Updates

@@ -51,6 +51,12 @@ struct UninstallOutcome {
 
     var movedSomething: Bool { apps + files > 0 }
 
+    /// Whether something stayed only because Finder may not be controlled.
+    var needsAutomation: Bool {
+        let refused = FinderError.notAllowed.errorDescription
+        return lines.contains { $0.reason == refused } || problems.contains { $0.reason == refused }
+    }
+
     init(report: UninstallReport, apps selected: [InstalledApp], items: [RelatedItem], sizes: [String: UInt64]) {
         restored = false
         let results = Dictionary(report.results.map { ($0.item.path, $0) }, uniquingKeysWith: { first, _ in first })

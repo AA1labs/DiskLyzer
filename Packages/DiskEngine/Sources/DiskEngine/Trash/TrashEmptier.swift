@@ -43,6 +43,8 @@ public struct TrashProgress: Sendable, Equatable {
 public struct TrashReport: Sendable, Equatable {
     public struct Kept: Sendable, Identifiable, Equatable {
         public let name, reason: String
+        /// Kept only because this user may not delete it, which Finder can after a password.
+        public var noPermission = false
         public var id: String { name }
     }
 
@@ -127,7 +129,8 @@ public struct TrashEmptier: Sendable {
                 removed += 1
                 freed += entry.bytes
             } catch {
-                kept.append(TrashReport.Kept(name: entry.name, reason: reason(entry, error)))
+                kept.append(TrashReport.Kept(name: entry.name, reason: reason(entry, error),
+                                             noPermission: isForbidden(entry, error)))
                 // Part of it may have gone before the error.
                 freed += gone(of: entry)
             }
@@ -151,10 +154,17 @@ public struct TrashEmptier: Sendable {
     }
 
     private func reason(_ entry: TrashEntry, _ error: any Error) -> String {
+        isLocked(entry) ? "It is locked. Unlock it in Finder first." : error.localizedDescription
+    }
+
+    private func isForbidden(_ entry: TrashEntry, _ error: any Error) -> Bool {
+        let code = (error as? RemovalFailure)?.code
+        return (code == EPERM || code == EACCES) && !isLocked(entry)
+    }
+
+    private func isLocked(_ entry: TrashEntry) -> Bool {
         var info = stat()
-        let isLocked = lstat(folder + "/" + entry.name, &info) == 0
-            && info.st_flags & UInt32(UF_IMMUTABLE) != 0
-        return isLocked ? "It is locked. Unlock it in Finder first." : error.localizedDescription
+        return lstat(folder + "/" + entry.name, &info) == 0 && info.st_flags & UInt32(UF_IMMUTABLE) != 0
     }
 
     private func gone(of entry: TrashEntry) -> UInt64 {

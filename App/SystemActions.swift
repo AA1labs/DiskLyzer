@@ -6,6 +6,13 @@ import DiskEngine
     static let fullDiskAccessSettings =
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 
+    static let automationSettings =
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
+
+    static func openAutomationSettings() {
+        NSWorkspace.shared.open(automationSettings)
+    }
+
     /// The permission database opens only with Full Disk Access. Trying shows no prompt.
     static var hasFullDiskAccess: Bool {
         // Tests and launch-option runs do not look in the home folder.

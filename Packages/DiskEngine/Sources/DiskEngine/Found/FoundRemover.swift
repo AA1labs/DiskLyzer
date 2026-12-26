@@ -23,7 +23,8 @@ struct FoundRemover: Sendable {
     }
 
     func restore(_ report: UninstallReport) async -> [SkippedRemoval] {
-        await Uninstaller(cleaner: cleaner).restore(report)
+        // These were moved by this user, never by Finder.
+        await Uninstaller(cleaner: cleaner, mover: nil).restore(report)
     }
 
     private func check(_ item: FoundItem, _ rules: ProtectedPaths) -> String? {

@@ -96,9 +96,18 @@ extension LargeFilesModel {
 }
 
 extension UninstallModel {
+    /// What the first opening shows: the apps being read, then measured.
     var reading: Analysing {
+        if !isLoading && !apps.isEmpty { return measuring }
         let apps = earlyPaths.isEmpty ? nil : Format.count(earlyPaths.count, "app")
         return Analysing(.applications, title: "Reading applications", tally: apps, count: apps)
+    }
+
+    private var measuring: Analysing {
+        Analysing(.applications, title: "Measuring applications",
+                  bytes: self.apps.reduce(0) { $0 + (sizes[$1.path] ?? 0) },
+                  count: Analysing.position(measured, of: self.apps.count),
+                  fraction: Analysing.fraction(measured, of: self.apps.count))
     }
 }
 

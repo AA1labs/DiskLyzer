@@ -17,6 +17,7 @@ final class MadeUpMac: Sendable {
         var refused: String?
         var moves = 0
         var recycled: [String] = []
+        var batches = 0
     }
 
     init() throws {
@@ -66,13 +67,33 @@ final class MadeUpMac: Sendable {
         return target
     }
 
-    private func recycle(_ url: URL) throws -> URL {
+    /// Stands in for Finder: it moves what this user cannot, inside this folder only.
+    private func forced(_ url: URL, to target: String) throws {
         state.withLock { $0.recycled.append(url.path) }
-        let parent = url.deletingLastPathComponent().path
-        guard url.path.hasPrefix(root + "/") else { throw CocoaError(.fileWriteNoPermission) }
-        chmod(parent, 0o755)
-        defer { chmod(parent, 0o555) }
-        return try move(url)
+        guard url.path.hasPrefix(root + "/"), target.hasPrefix(root + "/") else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        let folders = [url.deletingLastPathComponent().path, (target as NSString).deletingLastPathComponent]
+        let shut = folders.filter { access($0, W_OK) != 0 }
+        shut.forEach { chmod($0, 0o755) }
+        defer { shut.forEach { chmod($0, 0o555) } }
+        try FileManager.default.moveItem(atPath: url.path, toPath: target)
+    }
+
+    var batches: Int { state.withLock { $0.batches } }
+
+    func finder(gate: Gate? = nil, failing: FinderError? = nil) -> PrivilegedMover {
+        PrivilegedMover(
+            trash: { [self] urls in
+                await gate?.pass()
+                state.withLock { $0.batches += 1 }
+                if let failing { throw failing }
+                for url in urls { try forced(url, to: path("Trash/\(url.lastPathComponent)")) }
+            },
+            move: { [self] url, folder in
+                if let failing { throw failing }
+                try forced(url, to: folder.path + "/" + url.lastPathComponent)
+            })
     }
 
     var roots: AppRoots {
@@ -80,7 +101,8 @@ final class MadeUpMac: Sendable {
                  systemLibrary: path("Library"))
     }
 
-    @MainActor func model(settle: Duration = .zero, gate: Gate? = nil) -> UninstallModel {
+    @MainActor func model(settle: Duration = .zero, gate: Gate? = nil, failing: FinderError? = nil,
+                          size: (@Sendable (String) async -> UInt64?)? = nil) -> UninstallModel {
         let metadata = AppMetadata(
             entitledGroups: { _ in [] },
             lastUsed: { [self] path in
@@ -90,18 +112,15 @@ final class MadeUpMac: Sendable {
             discovery: AppDiscovery(roots: roots, metadata: metadata),
             finder: RelatedFileFinder(roots: roots),
             uninstaller: Uninstaller(cleaner: Cleaner(trash: { [self] in try move($0) }), roots: roots,
-                                     recycler: { [self] in
-                                         await gate?.pass()
-                                         return try recycle($0)
-                                     }),
+                                     mover: finder(gate: gate, failing: failing), trash: path("Trash")),
             running: { [self] in state.withLock { $0.running } },
             quit: { [self] apps in state.withLock { $0.quit += apps.map(\.path); $0.running = [] } },
-            settle: settle)
+            settle: settle, size: size)
     }
 }
 
 /// Alpha and Beta, each with a cache, a preferences file and a possible match.
-private func twoApps() throws -> MadeUpMac {
+func twoApps() throws -> MadeUpMac {
     let mac = try MadeUpMac()
     for (name, bytes) in [("Alpha", 4000), ("Beta", 900_000)] {
         try mac.app(name, bytes: bytes)
@@ -230,7 +249,7 @@ private func twoApps() throws -> MadeUpMac {
         #expect(model.outcome?.restored == true && model.outcome?.problems.isEmpty == true)
     }
 
-    @Test func anAdministratorAppGoesThroughTheRecycler() async throws {
+    @Test func anAdministratorAppGoesThroughFinderAndComesBack() async throws {
         let mac = try MadeUpMac()
         defer { mac.remove() }
         try mac.app("Locked", in: "Applications/Managed")
@@ -242,9 +261,10 @@ private func twoApps() throws -> MadeUpMac {
         await model.ready()
         #expect(model.needsPassword && model.canMove)
         await model.moveToTrash()
-        #expect(mac.recycled.count == 1 && !mac.exists("Applications/Managed/Locked.app"))
+        #expect(mac.batches == 1 && !mac.exists("Applications/Managed/Locked.app"))
+        #expect(model.outcome?.needsAutomation == false)
         await model.undo()
-        #expect(model.outcome?.problems.first?.reason.contains("Put Back") == true)
+        #expect(model.outcome?.problems.isEmpty == true && mac.exists("Applications/Managed/Locked.app"))
     }
 
     @Test func aMoveShowsWhatIsMovingUntilItIsOver() async throws {

@@ -12,6 +12,11 @@ import Synchronization
         case emptying(TrashProgress)
         case done(TrashReport)
         case failed(String)
+        /// Asking whether Finder may delete what was kept, and everything else in any Trash.
+        case confirmingFinder(TrashReport)
+        case finderEmptying
+        /// Why Finder did not, or nil.
+        case finderDone(String?)
     }
 
     private(set) var stage = Stage.idle
@@ -25,24 +30,32 @@ import Synchronization
     var emptied: @MainActor (UInt64?) -> Void = { _ in }
 
     private var emptier: TrashEmptier
+    private var emptyWithFinder: @Sendable () async throws -> Void
     private let announce: @MainActor (String) -> Void
     @ObservationIgnored private var stopFlag = StopFlag()
 
     init(emptier: TrashEmptier = TrashEmptier(),
+         emptyWithFinder: @escaping @Sendable () async throws -> Void = PrivilegedMover.emptyTrash,
          announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }) {
         self.emptier = emptier
+        self.emptyWithFinder = emptyWithFinder
         self.announce = announce
     }
 
     /// From the question until the deleting has ended.
     var isBusy: Bool {
         switch stage {
-        case .looking, .confirming, .emptying: true
-        case .idle, .done, .failed: false
+        case .looking, .confirming, .emptying, .confirmingFinder, .finderEmptying: true
+        case .idle, .done, .failed, .finderDone: false
         }
     }
 
-    var isEmptying: Bool { if case .emptying = stage { true } else { false } }
+    var isEmptying: Bool {
+        switch stage {
+        case .emptying, .finderEmptying: true
+        default: false
+        }
+    }
 
     /// Looks in the Trash and asks. Nothing is deleted here.
     func ask() async {
@@ -81,6 +94,31 @@ import Synchronization
         announce("Freed \(Format.bytes(report.freedBytes))")
     }
 
+    /// Offered only when something could not be deleted for lack of permission. Nothing is
+    /// deleted here.
+    func askFinder() {
+        guard case .done(let report) = stage, report.offersFinder, !isBusyElsewhere() else { return }
+        stage = .confirmingFinder(report)
+    }
+
+    func confirmFinder() async {
+        guard case .confirmingFinder = stage, !isBusyElsewhere() else { return }
+        stage = .finderEmptying
+        announce("Emptying the Trash with Finder")
+        var refused: String?
+        do {
+            try await emptyWithFinder()
+        } catch {
+            refused = error.localizedDescription
+        }
+        let left = try? await emptier.look().bytes
+        look = TrashLook(bytes: left)
+        stage = .finderDone(refused)
+        removedAt = .now
+        emptied(left)
+        announce(refused ?? "The Trash was emptied")
+    }
+
     /// Progress can arrive late, so it never goes back or replaces the result.
     private func show(_ now: TrashProgress) {
         guard case .emptying(let shown) = stage, now.done > shown.done else { return }
@@ -88,12 +126,19 @@ import Synchronization
     }
 
     #if DEBUG
-    /// Points it at a made-up Trash.
-    func use(_ made: TrashEmptier) { emptier = made }
+    /// Points it at a made-up Trash, and away from Finder, which would empty the real one.
+    func use(_ made: TrashEmptier) {
+        emptier = made
+        emptyWithFinder = {}
+    }
 
     /// The middle of emptying, for a picture. Nothing is deleted.
     func showSampleProgress(_ sample: TrashProgress) { stage = .emptying(sample) }
     #endif
+}
+
+extension TrashReport {
+    var offersFinder: Bool { kept.contains(where: \.noPermission) }
 }
 
 private final class StopFlag: Sendable {

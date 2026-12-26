@@ -46,54 +46,6 @@ import Testing
         #expect(mac.exists(cache))
     }
 
-    @Test func administratorAppsGoThroughTheSystemRecycler() async throws {
-        let mac = try AppFixture()
-        let locked = try mac.app("Locked", "com.foo.locked", in: "Applications/Managed")
-        let system = try mac.data("Caches/com.foo.locked", system: true)
-        let cache = try mac.data("Caches/com.foo.locked")
-        chmod(mac.fx.path("Applications/Managed"), 0o555)
-        let apps = try await mac.installed()
-        let items = try await mac.related(["com.foo.locked"]).items
-        let uninstaller = mac.uninstaller(recycler: mac.granted)
-        let report = await uninstaller.remove(apps: apps, items: items)
-        #expect(!mac.exists(locked) && !mac.exists(cache) && mac.exists(system))
-        #expect(report.skipped.map(\.path) == [system])
-        #expect(report.results.first?.trashed != nil)
-        let failed = await uninstaller.restore(report)
-        #expect(mac.exists(cache) && !mac.exists(locked))
-        #expect(failed.map(\.path) == [locked])
-        #expect(failed.first?.reason.contains("Put Back") == true)
-    }
-
-    @Test func aCancelledPasswordPromptKeepsTheRelatedFiles() async throws {
-        let mac = try AppFixture()
-        let locked = try mac.app("Locked", "com.foo.locked", in: "Applications/Managed")
-        let cache = try mac.data("Caches/com.foo.locked")
-        chmod(mac.fx.path("Applications/Managed"), 0o555)
-        let apps = try await mac.installed()
-        let items = try await mac.related(["com.foo.locked"]).items
-        for recycler: SystemRecycler in [{ _ in throw CocoaError(.userCancelled) }, { _ in nil }] {
-            let report = await mac.uninstaller(recycler: recycler).remove(apps: apps, items: items)
-            #expect(report.results.count == 1 && report.results.first?.error != nil)
-            #expect(report.skipped.map(\.path) == [cache])
-            #expect(mac.exists(locked) && mac.exists(cache))
-        }
-    }
-
-    @Test func theRecyclerIsNotReachedForAChangedOrProtectedApp() async throws {
-        let mac = try AppFixture()
-        let locked = try mac.app("Locked", "com.foo.locked", in: "Applications/Managed")
-        try mac.fx.folder("Applications/Managed/Locked.app/Contents/repo/.git")
-        let apps = try await mac.installed()
-        chmod(mac.fx.path("Applications/Managed"), 0o555)
-        for rules in [ProtectedPaths.none, ProtectedPaths(subtrees: [locked], exact: [])] {
-            let report = await mac.uninstaller(protected: rules, recycler: mac.granted)
-                .remove(apps: apps, items: [])
-            #expect(report.results.allSatisfy { $0.error != nil })
-        }
-        #expect(mac.trashLog.paths.isEmpty && mac.exists(locked))
-    }
-
     @Test func protectedAndOutOfPlaceItemsStayBlockedAtRemoval() async throws {
         let mac = try AppFixture()
         let app = try mac.app("Alpha", "com.foo.alpha")

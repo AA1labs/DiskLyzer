@@ -35,6 +35,9 @@ struct OutcomeView: View {
                     .disabled(model.lastRemovedAt == nil || model.isRemoving)
                 EmptyTrashButton(model: app)
             }
+            if outcome.needsAutomation {
+                Button("Open Automation Settings") { SystemActions.openAutomationSettings() }
+            }
         }
         .padding(.vertical, 4)
     }

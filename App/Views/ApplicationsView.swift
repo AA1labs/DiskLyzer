@@ -10,7 +10,7 @@ struct ApplicationsView: View {
         VStack(spacing: 0) {
             topBar
             Divider().overlay(Palette.separator)
-            AnalysingSwap(isBusy: isReading, busy: AnalysingView(now: uninstall.reading)) {
+            AnalysingSwap(isBusy: uninstall.isPreparing, busy: AnalysingView(now: uninstall.reading)) {
                 panes.analysingCover(uninstall.moving?.analysing, delay: .zero, atLeast: .seconds(1))
             }
         }
@@ -23,9 +23,6 @@ struct ApplicationsView: View {
             }
         }
     }
-
-    /// The first reading, before there is anything to list.
-    private var isReading: Bool { uninstall.isLoading && uninstall.apps.isEmpty }
 
     private var panes: some View {
         HStack(spacing: 0) {

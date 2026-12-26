@@ -13,7 +13,7 @@ struct UninstallFooter: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.summaryText).monospacedDigit()
                         if model.needsPassword {
-                            Text("macOS will ask for your password.").font(.caption).foregroundStyle(Palette.secondary)
+                            Text("Finder will ask for your password.").font(.caption).foregroundStyle(Palette.secondary)
                         }
                     }
                     Spacer()

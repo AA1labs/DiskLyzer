@@ -118,8 +118,14 @@ sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloade
 sign "$SPARKLE/Versions/B/Autoupdate"
 sign "$SPARKLE/Versions/B/Updater.app"
 sign "$SPARKLE"
-sign "$APP"
+# Only the app itself may send events to Finder, never Sparkle's parts.
+sign --entitlements App/DiskLyzer.entitlements "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
+
+GRANTED="$(codesign --display --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - -)" \
+  || fail "could not read the entitlements of the signed app"
+[ "$GRANTED" = '{"com.apple.security.automation.apple-events":true}' ] \
+  || fail "the signed app has other entitlements than the one for Apple events: $GRANTED"
 
 if [ "$NOTARIZE" = 1 ]; then
   log "notarizing the app"

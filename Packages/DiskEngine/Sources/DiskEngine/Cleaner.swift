@@ -34,6 +34,8 @@ public enum RestoreError: Error, LocalizedError, Equatable {
 struct RemovalFailure: LocalizedError {
     let message: String
     var isPartial = false
+    /// The system error behind it, or zero.
+    var code: Int32 = 0
     var errorDescription: String? { message }
 }
 
@@ -95,6 +97,16 @@ public struct Cleaner: Sendable {
     }
 
     private func putBack(_ item: CollectedItem, from trashed: String) throws {
+        try checkPutBack(item, from: trashed)
+        // Exclusive, so a name taken since the check above is still never overwritten.
+        guard renamex_np(trashed, item.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw restoreError(errno, missing: .emptied)
+        }
+    }
+
+    /// What must hold before anything goes back: it is the same item, the folders above are real
+    /// and the name is free.
+    func checkPutBack(_ item: CollectedItem, from trashed: String) throws {
         var info = stat()
         guard lstat(trashed, &info) == 0 else { throw restoreError(errno, missing: .emptied) }
         guard info.st_mode & S_IFMT != S_IFLNK,
@@ -103,10 +115,6 @@ public struct Cleaner: Sendable {
         try checkParents(of: item.path)
         guard lstat(item.path, &info) != 0 else { throw RestoreError.nameTaken }
         guard errno == ENOENT else { throw restoreError(errno, missing: .parentMissing) }
-        // Exclusive, so a name taken since the check above is still never overwritten.
-        guard renamex_np(trashed, item.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw restoreError(errno, missing: .emptied)
-        }
     }
 
     /// Every folder above the original place must still be a real folder.
@@ -182,7 +190,8 @@ public struct Cleaner: Sendable {
         let parent = (path as NSString).deletingLastPathComponent
         let staged = (parent as NSString).appendingPathComponent(".disklyzer-delete-\(UUID().uuidString)")
         guard renamex_np(path, staged, UInt32(RENAME_EXCL)) == 0 else {
-            throw RemovalFailure(message: "Cannot delete it: \(reason())")
+            let code = errno
+            throw RemovalFailure(message: "Cannot delete it: \(String(cString: strerror(code)))", code: code)
         }
         do {
             try verifyObject(staged, is: identity)
@@ -194,7 +203,8 @@ public struct Cleaner: Sendable {
         let code = dl_remove_tree(staged, &removedSome)
         guard code != 0 else { return }
         let message = "Cannot delete it: \(String(cString: strerror(code)))"
-        throw RemovalFailure(message: message + restore(staged, to: path), isPartial: removedSome != 0)
+        throw RemovalFailure(message: message + restore(staged, to: path), isPartial: removedSome != 0,
+                             code: code)
     }
 
     /// Gives a staged item its name back. Returns what to add to the error if that fails.

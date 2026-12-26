@@ -35,6 +35,9 @@ struct EmptyTrashSheet: View {
         case .emptying(let now): progress(now)
         case .done(let report): result(report)
         case .failed(let why): failure(why)
+        case .confirmingFinder: finderQuestion
+        case .finderEmptying: finderWait
+        case .finderDone(let why): finderResult(why)
         }
     }
 
@@ -90,6 +93,39 @@ struct EmptyTrashSheet: View {
             }
             if !report.kept.isEmpty { kept(report.kept) }
             Text(Self.otherDrives).font(.caption).foregroundStyle(Palette.secondary)
+            if report.offersFinder { Button("Empty with Finder...") { trash.askFinder() } }
+            close
+        }
+    }
+
+    private var finderQuestion: some View {
+        PermanentConfirm(
+            question: "Empty all of the Trash with Finder?", action: "Empty All Trash",
+            confirm: { Task { await trash.confirmFinder() } }, cancel: { trash.cancel() }) {
+                Text("This empties ALL of the Trash, including on other disks, and cannot be undone. "
+                     + "Finder may ask for your password.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+    }
+
+    private var finderWait: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text("Finder is emptying the Trash")
+        }
+    }
+
+    private func finderResult(_ why: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let why {
+                Label(why, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                if why == FinderError.notAllowed.errorDescription {
+                    Button("Open Automation Settings") { SystemActions.openAutomationSettings() }
+                }
+            } else {
+                Text("Finder emptied the Trash.").font(.title3.weight(.light))
+            }
             close
         }
     }

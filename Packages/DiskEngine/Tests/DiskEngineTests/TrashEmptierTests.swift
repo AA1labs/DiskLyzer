@@ -69,6 +69,21 @@ private final class Log: Sendable {
         #expect(bin.exists("Trash/late") && bin.exists("Trash/swapped") && !bin.exists("Trash/listed"))
     }
 
+    @Test func onlyAnItemKeptForPermissionIsMarkedAsSuch() async throws {
+        let bin = try Bin()
+        try bin.fx.file("Trash/shut/inside", size: 100)
+        try bin.fx.file("Trash/locked", size: 100)
+        #expect(chflags(bin.fx.path("Trash/locked"), UInt32(UF_IMMUTABLE)) == 0)
+        chmod(bin.fx.path("Trash/shut"), 0o500)
+        defer {
+            chmod(bin.fx.path("Trash/shut"), 0o755)
+            chflags(bin.fx.path("Trash/locked"), 0)
+        }
+        let report = await bin.emptier.empty(try await bin.emptier.look())
+        #expect(report.kept.first { $0.name == "shut" }?.noPermission == true)
+        #expect(report.kept.first { $0.name == "locked" }?.noPermission == false)
+    }
+
     @Test func aLockedItemStaysWithAReasonAndTheRestGo() async throws {
         let bin = try Bin()
         try bin.fx.file("Trash/locked", size: 100)

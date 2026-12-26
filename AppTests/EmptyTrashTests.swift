@@ -1,5 +1,6 @@
 import DiskEngine
 import Foundation
+import Synchronization
 import Testing
 @testable import DiskLyzer
 
@@ -86,6 +87,56 @@ import Testing
         #expect(!app.isRemoving)
         await app.undoLast()
         #expect(home.mac.exists("Home/Library/Caches/org.gone.painter"))
+    }
+
+    @Test func finderIsOfferedOnlyAfterAPermissionFailure() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        try home.mac.file("Trash/free")
+        try home.mac.file("Trash/shut/inside")
+        chmod(home.mac.path("Trash/shut"), 0o500)
+        defer { chmod(home.mac.path("Trash/shut"), 0o755) }
+        let asked = Mutex(0)
+        let trash = emptierWith(home, finder: {
+            asked.withLock { $0 += 1 }
+            if asked.withLock({ $0 }) == 1 { throw FinderError.notAllowed }
+            chmod(home.mac.path("Trash/shut"), 0o755)
+            try FileManager.default.removeItem(atPath: home.mac.path("Trash/shut"))
+        })
+        await trash.ask()
+        await trash.confirm()
+        guard case .done(let report) = trash.stage else { return #expect(Bool(false)) }
+        #expect(report.offersFinder)
+        await trash.confirmFinder()
+        #expect(asked.withLock { $0 } == 0)
+        trash.askFinder()
+        #expect(trash.stage == .confirmingFinder(report) && trash.isBusy)
+        await trash.confirmFinder()
+        #expect(trash.stage == .finderDone(FinderError.notAllowed.errorDescription))
+        trash.cancel()
+        await trash.ask()
+        await trash.confirm()
+        trash.askFinder()
+        await trash.confirmFinder()
+        #expect(trash.stage == .finderDone(nil) && trash.look?.bytes == 0)
+    }
+
+    @Test func finderIsNotOfferedWhenAllWasDeleted() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        try home.mac.file("Trash/free")
+        let trash = emptierWith(home, finder: { Issue.record("Finder was asked") })
+        await trash.ask()
+        await trash.confirm()
+        guard case .done(let report) = trash.stage else { return #expect(Bool(false)) }
+        #expect(!report.offersFinder)
+        trash.askFinder()
+        #expect(trash.stage == .done(report))
+    }
+
+    private func emptierWith(_ home: SweepHome, finder: @escaping @Sendable () throws -> Void) -> TrashModel {
+        TrashModel(emptier: TrashEmptier(folder: home.mac.path("Trash")), emptyWithFinder: { try finder() },
+                   announce: { _ in })
     }
 
     @Test func aTrashThatCannotBeReadIsNotShownAsEmpty() async throws {

@@ -8,6 +8,9 @@ final class AppFixture: @unchecked Sendable {
     let fx: Fixture
     private let groups = Mutex<[String: [String]]>([:])
     let trashLog = TrashLog()
+    let finderCalls = TrashLog()
+    /// How many times Finder was asked to move to the Trash.
+    let finderBatches = Mutex(0)
     private let trashed = Mutex(0)
 
     init() throws {
@@ -73,7 +76,7 @@ final class AppFixture: @unchecked Sendable {
 
     /// Moves into the fixture's own Trash. `refusing` makes matching paths fail.
     func uninstaller(protected: ProtectedPaths = .none, refusing: String? = nil,
-                     recycler: @escaping SystemRecycler = { _ in throw CocoaError(.userCancelled) }) -> Uninstaller {
+                     mover: PrivilegedMover = .cancelling) -> Uninstaller {
         let cleaner = Cleaner(trash: { [self] url in
             if let refusing, url.path.hasSuffix(refusing) { throw CocoaError(.fileWriteNoPermission) }
             try #require(url.path.hasPrefix(fx.root + "/"))
@@ -83,26 +86,59 @@ final class AppFixture: @unchecked Sendable {
             trashLog.record(url)
             return target
         })
-        return Uninstaller(cleaner: cleaner, roots: roots, protected: protected, recycler: recycler)
+        return Uninstaller(cleaner: cleaner, roots: roots, protected: protected, mover: mover,
+                           trash: fx.path("Trash"))
     }
 
-    /// Stands in for macOS after the password: it can move what this user cannot.
-    var granted: SystemRecycler {
-        { [self] url in
-            try #require(url.path.hasPrefix(fx.root + "/"))
-            let parent = url.deletingLastPathComponent().path
-            chmod(parent, 0o755)
-            defer { chmod(parent, 0o555) }
-            let target = URL(fileURLWithPath: fx.path("Trash/admin-\(url.lastPathComponent)"))
-            try FileManager.default.moveItem(at: url, to: target)
-            trashLog.record(url)
-            return target
+    /// Stands in for Finder after the password: it moves what this user cannot, inside the fixture
+    /// only. `leaving` stay where they are, `naming` is the name one gets in the Trash, and `failing`
+    /// is thrown at the end, as a reply would be.
+    func finder(leaving: Set<String> = [], naming: @escaping @Sendable (String) -> String = { $0 },
+                failing: FinderError? = nil) -> PrivilegedMover {
+        PrivilegedMover(
+            trash: { [self] urls in
+                finderBatches.withLock { $0 += 1 }
+                for url in urls {
+                    finderCalls.record(url)
+                    guard !leaving.contains(url.lastPathComponent) else { continue }
+                    try forced(url.path, to: fx.path("Trash/" + naming(url.lastPathComponent)))
+                }
+                if let failing { throw failing }
+            },
+            move: { [self] url, folder in
+                finderCalls.record(url)
+                if let failing { throw failing }
+                try forced(url.path, to: folder.path + "/" + url.lastPathComponent)
+            })
+    }
+
+    private func forced(_ path: String, to target: String) throws {
+        try #require(path.hasPrefix(fx.root + "/") && target.hasPrefix(fx.root + "/"))
+        // A folder has to be writable to get another parent, so it is opened too.
+        let parents = [path, target].map { ($0 as NSString).deletingLastPathComponent }
+        let folders = Set(parents + [path])
+        let modes = folders.map { folder -> (String, mode_t) in
+            var info = stat()
+            lstat(folder, &info)
+            chmod(folder, 0o755)
+            return (folder, info.st_mode & 0o7777)
         }
+        defer {
+            for (folder, mode) in modes { chmod(folder == path ? target : folder, mode) }
+        }
+        try #require(renamex_np(path, target, UInt32(RENAME_EXCL)) == 0)
     }
 
     func exists(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) == 0
+    }
+}
+
+extension PrivilegedMover {
+    /// Finder with a password prompt that is declined. Nothing moves.
+    static var cancelling: PrivilegedMover {
+        PrivilegedMover(trash: { _ in throw FinderError.cancelled }, move: { _, _ in throw FinderError.cancelled })
     }
 }
 

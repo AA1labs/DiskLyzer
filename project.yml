@@ -11,8 +11,8 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     ENABLE_APP_SANDBOX: NO
     ENABLE_HARDENED_RUNTIME: NO
-    MARKETING_VERSION: "0.9.5"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "0.9.6"
+    CURRENT_PROJECT_VERSION: "7"
 packages:
   DiskEngine:
     path: Packages/DiskEngine
@@ -44,6 +44,7 @@ targets:
         INFOPLIST_KEY_NSDownloadsFolderUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
         INFOPLIST_KEY_NSRemovableVolumesUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
         INFOPLIST_KEY_NSNetworkVolumesUsageDescription: "DiskLyzer reads folder sizes here to show what uses your disk."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "DiskLyzer asks Finder to move apps that belong to the system to the Trash. macOS then asks for your password."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright (c) 2026 AA1 Labs. Includes work ported from Leech, Copyright (c) 2026 Cyril Tovena."
       configs:

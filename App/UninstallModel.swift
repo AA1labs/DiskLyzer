@@ -12,6 +12,11 @@ import Observation
     /// while they are measured.
     private var settledSizes: [String: UInt64] = [:]
     private(set) var isMeasuring = false
+    /// How many apps have been measured, or could not be.
+    private(set) var measured = 0
+    /// Whether the list has been shown complete once. Until then the animation stays.
+    private(set) var hasListed = false
+    var isPreparing: Bool { !hasListed }
     /// Shown while the first reading of the apps is still going on.
     private(set) var earlyPaths: [String] = []
     private(set) var isLoading = false
@@ -47,6 +52,9 @@ import Observation
     private let processes: @MainActor () -> [RunningProcess]
     private let quit: @MainActor ([InstalledApp]) -> Void
     private let settle: Duration
+    private let size: @Sendable (String) async -> UInt64?
+    /// Sizing waits mostly on the disk, and more at once stops paying.
+    private static let measuredAtOnce = 6
     private var loadTask: Task<Void, Never>?
     private var sizeTask: Task<Void, Never>?
     private var indexTask: Task<RelatedIndex?, Never>?
@@ -56,7 +64,8 @@ import Observation
          uninstaller: Uninstaller = Uninstaller(),
          running: @escaping @MainActor () -> [RunningProcess] = { systemRunningProcesses() },
          quit: @escaping @MainActor ([InstalledApp]) -> Void = { SystemActions.quit($0) },
-         settle: Duration = .milliseconds(600)) {
+         settle: Duration = .milliseconds(600), size: (@Sendable (String) async -> UInt64?)? = nil) {
+        self.size = size ?? { try? await discovery.size(of: $0) }
         self.discovery = discovery
         self.finder = finder
         self.uninstaller = uninstaller
@@ -67,9 +76,11 @@ import Observation
 
     // MARK: Loading
 
-    /// Reads the apps again. Names appear first, sizes and related files follow.
+    /// Reads the apps again. The first time, the list waits for every size; later it stays on
+    /// screen and only what is new or changed is measured.
     func open() {
-        guard !isRemoving else { return }
+        // A first reading that is still going on is left to finish.
+        guard !isRemoving, hasListed || !(isLoading || isMeasuring) else { return }
         reload()
     }
 
@@ -107,19 +118,21 @@ import Observation
     private func measure() {
         settledSizes = sizes
         isMeasuring = true
-        sizeTask = Task { [weak self, discovery, apps] in
-            for app in apps where self?.sizes[app.path] == nil {
-                let size = try? await discovery.size(of: app.path)
-                if Task.isCancelled { return }
-                self?.sizes[app.path] = size
+        let wanted = apps.map(\.path).filter { sizes[$0] == nil }
+        measured = apps.count - wanted.count
+        sizeTask = Task { [weak self, size] in
+            await measureEach(wanted, atOnce: Self.measuredAtOnce, size: size) { path, bytes in
+                self?.sizes[path] = bytes
+                self?.measured += 1
             }
-            self?.endMeasuring()
+            if !Task.isCancelled { self?.endMeasuring() }
         }
     }
 
     private func endMeasuring() {
         settledSizes = sizes
         isMeasuring = false
+        hasListed = true
     }
 
     /// Waits for everything that was started.
@@ -147,7 +160,14 @@ import Observation
     #if DEBUG
     /// The first reading of the apps, for a picture.
     func showSampleReading(_ paths: [String]) {
-        (apps, earlyPaths, isLoading) = ([], paths, true)
+        (apps, earlyPaths, isLoading, hasListed) = ([], paths, true, false)
+    }
+
+    /// Partway through measuring, for a picture.
+    func showSampleMeasuring() {
+        let done = Set(apps.prefix(apps.count * 3 / 5).map(\.path))
+        sizes = sizes.filter { done.contains($0.key) }
+        (measured, isMeasuring, hasListed) = (done.count, true, false)
     }
 
     /// A move that never ends, for checking the screen. Nothing is moved.
@@ -251,10 +271,8 @@ import Observation
         let (chosen, items, measured) = (selected, chosenItems, sizes)
         moving = TrashMove(items: chosen.count + items.count, bytes: summary.bytes,
                            steps: chosen.count + (items.isEmpty ? 0 : 1), name: chosen.first?.name)
-        let report = await uninstaller.remove(apps: chosen, items: items) { done in
-            Task { @MainActor [weak self] in
-                self?.show(done, name: done < chosen.count ? chosen[done].name : "the files")
-            }
+        let report = await uninstaller.remove(apps: chosen, items: items) { done, name in
+            Task { @MainActor [weak self] in self?.show(done, name: name ?? "the files") }
         }
         let moved = UninstallOutcome(report: report, apps: chosen, items: items, sizes: measured)
         outcome = moved
@@ -271,7 +289,7 @@ import Observation
 
     /// Progress can arrive late, so it never goes back or outlives the move.
     private func show(_ done: Int, name: String) {
-        guard let now = moving, !now.isUndo, done > now.done else { return }
+        guard let now = moving, !now.isUndo, done >= now.done else { return }
         moving?.done = done
         moving?.name = name
     }
