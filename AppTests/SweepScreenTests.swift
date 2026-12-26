@@ -1,5 +1,6 @@
 import DiskEngine
 import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 @testable import DiskLyzer
@@ -85,6 +86,73 @@ final class SweepHome: Sendable {
         model.checkAgain()
         await model.task?.value
         #expect(model.ticked.isEmpty)
+    }
+
+    @Test func selectAllGoesFromNoneOrSomeToAllAndBack() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .installers)
+        #expect(model.tickState == .none && model.selectable.count == 2)
+        model.toggle(model.rows[0].path)
+        #expect(model.tickState == .some)
+        model.toggleAll()
+        #expect(model.tickState == .all && model.ticked.count == 2)
+        model.toggleAll()
+        #expect(model.tickState == .none && model.ticked.isEmpty)
+        model.toggleAll()
+        #expect(model.tickState == .all)
+    }
+
+    @Test func selectAllClearsTheOutcome() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .installers)
+        model.toggle(model.rows[0].path)
+        await model.moveToTrash()
+        #expect(model.outcome != nil)
+        model.toggleAll()
+        #expect(model.outcome == nil)
+    }
+
+    @Test func selectAllNeverTouchesSharedLeftovers() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .leftovers)
+        let shared = try #require(model.groups.last?.items.first?.path)
+        model.toggleAll()
+        #expect(model.tickState == .all && model.ticked.count == 2 && !model.ticked.contains(shared))
+        model.toggle(shared)
+        model.toggleAll()
+        #expect(model.ticked == [shared] && model.tickState == .none)
+        model.toggleAll()
+        #expect(model.ticked.count == 3 && model.tickState == .all)
+    }
+
+    @Test(arguments: [false, true])
+    func commandATicksAllUnlessATextFieldHasTheKeyboard(_ typing: Bool) async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let model = await opened(home, .installers)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = NSView(frame: window.frame)
+        let host = NSHostingView(rootView: Color.clear.selectAllShortcut(model))
+        host.frame = content.bounds
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        content.addSubview(host)
+        content.addSubview(field)
+        window.contentView = content
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        window.makeFirstResponder(typing ? field : nil)
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: "a",
+            charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        #expect(window.performKeyEquivalent(with: event) == !typing)
+        #expect(model.tickState == (typing ? .none : .all))
     }
 
     @Test func movingAndUndoRestoreTheFiles() async throws {

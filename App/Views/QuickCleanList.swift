@@ -16,16 +16,25 @@ struct QuickCleanList: View {
             if quick.safeRows.isEmpty && !quick.isFinding {
                 Text("Nothing to clean here.").foregroundStyle(Palette.secondary)
             }
+            selectAll(appCaches: false)
             ForEach(quick.safeRows) { QuickCleanLine(model: model, row: $0) }
             if !quick.cacheRows.isEmpty {
                 heading("Check first: app caches", verdict: .checkFirst).padding(.top, 14)
                 Text(Self.cacheWarning).foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                selectAll(appCaches: true)
                 ForEach(quick.cacheRows) { QuickCleanLine(model: model, row: $0) }
             }
             leftOut
             skipped
             trash
+        }
+    }
+
+    @ViewBuilder private func selectAll(appCaches: Bool) -> some View {
+        if quick.selectable(appCaches: appCaches).count > 1 {
+            SelectAllBox(state: quick.tickState(appCaches: appCaches)) { quick.toggleAll(appCaches: appCaches) }
+                .disabled(quick.isFinding || quick.isRemoving)
         }
     }
 

@@ -77,6 +77,8 @@ public struct InstallerFinder: Sweeper {
         var looked = 0
         var cloud = 0
         var unknownImages = 0
+        /// Folders whose own permissions keep them shut.
+        var closed: [String] = []
     }
 
     private func search(_ output: AsyncStream<SweepEvent>.Continuation) async {
@@ -91,15 +93,26 @@ public struct InstallerFinder: Sweeper {
             output.yield(.note("Could not tell which disk images are mounted, so they were left out: "
                                + "\(search.unknownImages)."))
         }
+        if !search.closed.isEmpty { output.yield(.note(Self.closedNote(search.closed))) }
         output.yield(.progress(SweepProgress(done: search.looked, total: search.looked, current: nil)))
     }
 
+    private static func closedNote(_ folders: [String]) -> String {
+        let why = folders.count == 1 ? "its permissions do not allow opening it"
+            : "their permissions do not allow opening them"
+        return "Left out, as \(why): " + folders.map { "\"\($0)\"" }.joined(separator: ", ") + "."
+    }
+
     private func walk(_ folder: String, depth: Int, _ search: inout Search) {
-        var info = stat()
-        if lstat(folder, &info) != 0 && errno == ENOENT { return }
-        guard info.st_mode & S_IFMT == S_IFDIR,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
-            search.output.yield(.unreadable((folder as NSString).lastPathComponent))
+        let file = (folder as NSString).lastPathComponent
+        let names: [String]
+        switch FolderListing(folder) {
+        case .names(let found): names = found
+        case .missing: return
+        // Downloads and Desktop themselves are always reported.
+        case .closed where depth > 0: return search.closed.append(file)
+        case .closed, .unreadable:
+            search.output.yield(.unreadable(file))
             return
         }
         // A Git repository is left alone.

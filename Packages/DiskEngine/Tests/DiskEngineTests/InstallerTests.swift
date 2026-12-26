@@ -83,6 +83,37 @@ private final class Home: Sendable {
         #expect(found.unreadable == ["Downloads"] && found.items.isEmpty)
     }
 
+    @Test(arguments: [mode_t(0o000), 0o644])
+    func aFolderClosedByItsOwnPermissionsIsOnlyNoted(_ mode: mode_t) async throws {
+        let h = try Home()
+        let kept = try h.file("Downloads/a.dmg")
+        let other = try h.file("Desktop/b.pkg")
+        try h.file("Downloads/Shut/c.dmg")
+        try h.file("Desktop/Also Shut/d.dmg")
+        let closed = [h.fx.path("Home/Downloads/Shut"), h.fx.path("Home/Desktop/Also Shut")]
+        closed.forEach { chmod($0, mode) }
+        defer { closed.forEach { chmod($0, 0o755) } }
+        let found = await swept(h.finder().find())
+        #expect(Set(found.items.map(\.path)) == [kept, other] && found.unreadable.isEmpty)
+        #expect(found.notes == ["Left out, as their permissions do not allow opening them: "
+                                + "\"Shut\", \"Also Shut\"."])
+    }
+
+    @Test func aDownloadsFolderThatOnlyListsNamesIsStillReported() async throws {
+        let h = try Home()
+        try h.file("Downloads/a.dmg")
+        chmod(h.fx.path("Home/Downloads"), 0o644)
+        defer { chmod(h.fx.path("Home/Downloads"), 0o755) }
+        let found = await swept(h.finder().find())
+        #expect(found.unreadable == ["Downloads"] && found.items.isEmpty && found.notes.isEmpty)
+    }
+
+    @Test func privacyBlockingIsToldApartFromPermissions() {
+        #expect(FolderListing.failure(EACCES) == .closed)
+        #expect(FolderListing.failure(EPERM) == .unreadable)
+        #expect(FolderListing.failure(ENOENT) == .missing)
+    }
+
     @Test(arguments: [
         "Paper Plane-2.4.1-arm64.dmg", "paper_plane_v3_x86_64.pkg", "PaperPlane (1).dmg",
         "Paper.Plane.universal.dmg",

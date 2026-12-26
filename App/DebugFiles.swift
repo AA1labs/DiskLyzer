@@ -66,6 +66,10 @@ import Foundation
                 model.quick.toggle(row)
             }
             model.quick.askToDelete()
+        case "quick-all": model.quick.toggleAll(appCaches: true)
+        case "quick-some":
+            if let row = model.quick.selectable(appCaches: false).first { model.quick.toggle(row) }
+            if let row = model.quick.selectable(appCaches: true).first { model.quick.toggle(row) }
         case "quick-removing": model.quick.showSampleRemoving()
         case "quick-result":
             model.quick.askToDelete()

@@ -249,6 +249,23 @@ struct QuickCleanOutcome {
         }
     }
 
+    /// The rows of one section that can be ticked now.
+    func selectable(appCaches: Bool) -> [QuickCleanRow] {
+        (appCaches ? cacheRows : safeRows).filter { blockedNote($0) == nil }
+    }
+
+    func tickState(appCaches: Bool) -> TickState {
+        let rows = selectable(appCaches: appCaches)
+        return TickState(ticked: rows.filter(isTicked).count, of: rows.count)
+    }
+
+    /// Ticks all of one section, or unticks them if all are ticked. Locked rows stay as they are.
+    func toggleAll(appCaches: Bool) {
+        guard !isRemoving, !isFinding else { return }
+        let ticks = tickState(appCaches: appCaches) != .all
+        for row in selectable(appCaches: appCaches) where isTicked(row) != ticks { toggle(row) }
+    }
+
     var selected: [QuickCleanRow] { (safeRows + cacheRows).filter(isTicked) }
     var selectedBytes: UInt64 { selected.reduce(0) { $0 + $1.item.bytes } }
 

@@ -12,6 +12,7 @@ struct SweepList: View {
             if list.items.isEmpty && !list.isFinding {
                 if list.unreadable.isEmpty { empty }
             } else if list.kind == .installers {
+                selectAll
                 ForEach(list.rows) { SweepLine(model: model, list: list, item: $0) }
             } else {
                 leftovers
@@ -35,6 +36,7 @@ struct SweepList: View {
         let shared = groups.filter { $0.shared != nil }
         if !alone.isEmpty {
             heading("Not found on this Mac")
+            selectAll
             ForEach(alone) { group($0) }
         }
         if !shared.isEmpty {
@@ -42,6 +44,13 @@ struct SweepList: View {
             Text("Something installed may use these too. Tick them one at a time.")
                 .font(.callout).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(shared) { group($0) }
+        }
+    }
+
+    @ViewBuilder private var selectAll: some View {
+        if list.selectable.count > 1 {
+            SelectAllBox(state: list.tickState) { list.toggleAll() }
+                .disabled(list.isFinding || list.isRemoving)
         }
     }
 
@@ -83,11 +92,8 @@ struct SweepList: View {
             Label("Could not read: \(list.unreadable.map(DisplayText.escaped).joined(separator: ", ")). "
                   + "The list is incomplete.", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button("Open Full Disk Access Settings") { SystemActions.openFullDiskAccessSettings() }
-                Button("Check Again") { list.checkAgain() }.disabled(list.isRemoving)
-            }
-            .controlSize(.small)
+            Button("Open Full Disk Access Settings") { SystemActions.openFullDiskAccessSettings() }
+                .controlSize(.small)
         }
         .padding(.vertical, 8)
     }

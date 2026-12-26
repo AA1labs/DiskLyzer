@@ -30,6 +30,20 @@ import Testing
         #expect(await swept(m.finder().find()).items.isEmpty)
     }
 
+    @Test(arguments: [mode_t(0o000), 0o644])
+    func aLibraryFolderThatCannotBeOpenedKeepsTheWarning(_ mode: mode_t) async throws {
+        let m = try LeftoverMac()
+        let cache = try m.mac.data("Caches/com.gone.painter")
+        try m.mac.entry("Preferences/com.gone.painter.plist")
+        let shut = (cache as NSString).deletingLastPathComponent
+        let library = (shut as NSString).deletingLastPathComponent
+        chmod(library + "/Preferences", mode)
+        defer { chmod(library + "/Preferences", 0o755) }
+        let found = await swept(m.finder().find())
+        // ByHost is a folder of its own inside Preferences, so it is named too.
+        #expect(Set(found.unreadable) == ["Preferences", "ByHost"] && found.items.map(\.path) == [cache])
+    }
+
     @Test func plainNamesAreCountedAndNotListed() async throws {
         let m = try LeftoverMac()
         try m.mac.data("Application Support/Slack")

@@ -200,6 +200,24 @@ struct SweepOutcome {
         outcome = nil
     }
 
+    /// What Select All covers: every installer, or the leftovers that are not shared.
+    var selectable: [String] {
+        if kind == .installers { return rows.map(\.path) }
+        return groups.filter { $0.shared == nil }.flatMap(\.items).map(\.path)
+    }
+
+    var tickState: TickState {
+        let paths = selectable
+        return TickState(ticked: paths.filter(ticked.contains).count, of: paths.count)
+    }
+
+    /// Ticks all of them, or unticks them if all are ticked. Other ticks stay.
+    func toggleAll() {
+        guard !isRemoving, !isFinding, !selectable.isEmpty else { return }
+        if tickState == .all { ticked.subtract(selectable) } else { ticked.formUnion(selectable) }
+        outcome = nil
+    }
+
     var selected: [FoundItem] { rows.filter { ticked.contains($0.path) } }
     var selectedBytes: UInt64 { selected.reduce(0) { $0 + $1.bytes } }
     var canMove: Bool { !ticked.isEmpty && !isFinding && !isRemoving }

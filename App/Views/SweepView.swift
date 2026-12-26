@@ -22,6 +22,7 @@ struct SweepView: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .selectAllShortcut(list)
     }
 
     private var chat: some View {

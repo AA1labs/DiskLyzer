@@ -128,15 +128,13 @@ public struct LeftoverFinder: Sweeper {
     }
 
     private func names(in folder: String, _ output: AsyncStream<SweepEvent>.Continuation) -> [String] {
-        var info = stat()
-        if lstat(folder, &info) != 0 && errno == ENOENT { return [] }
-        // A library folder that is a link could lead anywhere.
-        guard info.st_mode & S_IFMT == S_IFDIR,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
+        switch FolderListing(folder) {
+        case .names(let names): return names.sorted()
+        case .missing: return []
+        case .closed, .unreadable:
             output.yield(.unreadable((folder as NSString).lastPathComponent))
             return []
         }
-        return names.sorted()
     }
 
     /// Each identifier goes under the shortest other one that it extends.

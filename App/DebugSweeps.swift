@@ -29,6 +29,7 @@ import Foundation
         case "-open": list.expanded = first?.path
         case "-shared": list.expanded = list.groups.first { $0.shared != nil }?.items.first?.path
         case "-ticked": first.map { list.toggle($0.path) }
+        case "-all": list.toggleAll()
         case "-moved":
             if list.kind == .leftovers, let group = list.groups.first {
                 list.toggle(group)

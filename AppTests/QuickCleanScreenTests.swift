@@ -77,6 +77,50 @@ final class SampleHome: Sendable {
         #expect(sample.trashOpened.withLock { $0 } == [sample.home + "/.Trash"])
     }
 
+    @Test func selectAllWorksOneSectionAtATime() async throws {
+        let sample = try SampleHome()
+        defer { sample.fixture.remove() }
+        let model = await found(sample)
+        #expect(model.tickState(appCaches: false) == .all && model.tickState(appCaches: true) == .none)
+        model.toggle(row("npm cache", in: model))
+        #expect(model.tickState(appCaches: false) == .some)
+        model.toggleAll(appCaches: false)
+        #expect(model.tickState(appCaches: false) == .all && model.cacheRows.allSatisfy { !model.isTicked($0) })
+        model.toggleAll(appCaches: false)
+        #expect(model.selected.isEmpty)
+        model.toggleAll(appCaches: true)
+        #expect(model.tickState(appCaches: true) == .all && model.selected.count == 2)
+        #expect(model.tickState(appCaches: false) == .none && model.confirmation == nil)
+        model.toggleAll(appCaches: true)
+        #expect(model.selected.isEmpty)
+    }
+
+    @Test func selectAllSkipsLockedRows() async throws {
+        let sample = try SampleHome()
+        defer { sample.fixture.remove() }
+        sample.run([xcode, "com.example.chat"])
+        let model = await found(sample)
+        #expect(model.selectable(appCaches: false).map(\.name) == ["npm cache"])
+        #expect(model.tickState(appCaches: false) == .all)
+        model.toggleAll(appCaches: false)
+        model.toggleAll(appCaches: true)
+        #expect(model.tickState(appCaches: true) == .all)
+        #expect(model.selected.map(\.name) == ["com.example.app"])
+    }
+
+    @Test func selectAllLeavesARowLockedSinceTheSearchAsItWas() async throws {
+        let sample = try SampleHome()
+        defer { sample.fixture.remove() }
+        let model = await found(sample)
+        sample.run([xcode])
+        model.refreshRunning()
+        model.toggleAll(appCaches: false)
+        #expect(model.selected.isEmpty)
+        sample.run([])
+        model.refreshRunning()
+        #expect(model.selected.map(\.name) == ["Xcode build data"])
+    }
+
     @Test func cacheTicksAreNeverRemembered() async throws {
         let sample = try SampleHome()
         defer { sample.fixture.remove() }
