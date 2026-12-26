@@ -152,6 +152,7 @@ private struct Sample {
         await model.moveDuplicates()
         #expect(!sample.exists("copies/old/a.bin") && !sample.exists("copies/mid/b.bin"))
         #expect(sample.exists("copies/new/c.bin") && model.duplicates.ticked.isEmpty)
+        #expect(model.duplicates.moving == nil && !model.duplicates.isMoving)
         #expect(model.duplicatesInTrash.count == 2)
         // The one that stays can no longer be ticked or moved.
         let kept = try #require(row.copies.first { $0.name == "c.bin" })

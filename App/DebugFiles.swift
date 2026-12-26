@@ -34,6 +34,9 @@ import Foundation
             return
         }
         await model.duplicates.task?.value
+        if state == "dup-moving" {
+            model.duplicates.moving = TrashMove(items: 14, bytes: 3_400_000_000, done: 3, steps: 8)
+        }
         if state == "dup-ticked", let row = model.duplicates.rows.first { model.keep(newest: true, in: row) }
     }
 

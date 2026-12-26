@@ -80,7 +80,7 @@ final class MadeUpMac: Sendable {
                  systemLibrary: path("Library"))
     }
 
-    @MainActor func model(settle: Duration = .zero) -> UninstallModel {
+    @MainActor func model(settle: Duration = .zero, gate: Gate? = nil) -> UninstallModel {
         let metadata = AppMetadata(
             entitledGroups: { _ in [] },
             lastUsed: { [self] path in
@@ -90,7 +90,10 @@ final class MadeUpMac: Sendable {
             discovery: AppDiscovery(roots: roots, metadata: metadata),
             finder: RelatedFileFinder(roots: roots),
             uninstaller: Uninstaller(cleaner: Cleaner(trash: { [self] in try move($0) }), roots: roots,
-                                     recycler: { [self] in try recycle($0) }),
+                                     recycler: { [self] in
+                                         await gate?.pass()
+                                         return try recycle($0)
+                                     }),
             running: { [self] in state.withLock { $0.running } },
             quit: { [self] apps in state.withLock { $0.quit += apps.map(\.path); $0.running = [] } },
             settle: settle)
@@ -110,8 +113,8 @@ private func twoApps() throws -> MadeUpMac {
 }
 
 @MainActor private func opened(_ mac: MadeUpMac, ticking names: [String] = [],
-                               settle: Duration = .zero) async -> UninstallModel {
-    let model = mac.model(settle: settle)
+                               settle: Duration = .zero, gate: Gate? = nil) async -> UninstallModel {
+    let model = mac.model(settle: settle, gate: gate)
     model.open()
     await model.ready()
     for name in names { model.toggle(mac.path("Applications/\(name).app")) }
@@ -222,6 +225,27 @@ private func twoApps() throws -> MadeUpMac {
         #expect(mac.recycled.count == 1 && !mac.exists("Applications/Managed/Locked.app"))
         await model.undo()
         #expect(model.outcome?.problems.first?.reason.contains("Put Back") == true)
+    }
+
+    @Test func aMoveShowsWhatIsMovingUntilItIsOver() async throws {
+        let mac = try MadeUpMac()
+        defer { mac.remove() }
+        try mac.app("Locked", in: "Applications/Managed")
+        try mac.file("Home/Library/Caches/com.made.locked/blob")
+        chmod(mac.path("Applications/Managed"), 0o555)
+        let gate = Gate()
+        let model = await opened(mac, ticking: ["Managed/Locked"], gate: gate)
+        let bytes = model.summary.bytes
+        #expect(bytes > 0 && model.moving == nil && model.nextUndo == nil)
+        let move = Task { await model.moveToTrash() }
+        await gate.reached()
+        #expect(model.moving == TrashMove(items: 2, bytes: bytes) && model.isRemoving)
+        gate.open()
+        await move.value
+        #expect(model.moving == nil && !model.isRemoving)
+        #expect(model.nextUndo == TrashMove(items: 2, bytes: bytes, isUndo: true))
+        await model.undo()
+        #expect(model.moving == nil && model.nextUndo == nil)
     }
 
     @Test func searchAndSort() async throws {

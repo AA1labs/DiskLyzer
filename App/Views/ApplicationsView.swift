@@ -11,7 +11,7 @@ struct ApplicationsView: View {
             topBar
             Divider().overlay(Palette.separator)
             AnalysingSwap(isBusy: isReading, busy: AnalysingView(now: uninstall.reading)) {
-                panes
+                panes.analysingCover(uninstall.moving?.analysing)
             }
         }
         .ignoresSafeArea(edges: .top)

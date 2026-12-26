@@ -54,7 +54,9 @@ struct DuplicateRow: Identifiable, Sendable {
     private(set) var notes: [Data: String] = [:]
     /// What was moved to the Trash from here.
     private(set) var moved: [NodeID] = []
-    var isMoving = false
+    /// The copies on their way to the Trash, one group after another.
+    var moving: TrashMove?
+    var isMoving: Bool { moving != nil }
     /// Changes when the search is thrown away, so that a move under way stops.
     private(set) var generation = 0
     private(set) var task: Task<Void, Never>?

@@ -58,7 +58,9 @@ struct SweepOutcome {
     private(set) var wasStopped = false
     /// True once a search has run to its end.
     private(set) var hasFinished = false
-    private(set) var isRemoving = false
+    /// What is on its way to the Trash, or back.
+    private(set) var moving: TrashMove?
+    var isRemoving: Bool { moving != nil }
     /// When something was last moved to the Trash or put back.
     private(set) var trashMovedAt: ContinuousClock.Instant?
     private(set) var notes: [String] = []
@@ -237,9 +239,9 @@ struct SweepOutcome {
 
     func moveToTrash() async {
         guard canMove, isSettled else { return }
-        isRemoving = true
-        let moving = selected
-        let report = await sweeper.remove(moving)
+        let chosen = selected
+        moving = TrashMove(items: chosen.count, bytes: selectedBytes)
+        let report = await sweeper.remove(chosen)
         let gone = Set(report.results.filter { $0.error == nil }.map(\.item.path))
         items.removeAll { gone.contains($0.path) }
         ticked = []
@@ -257,7 +259,8 @@ struct SweepOutcome {
     /// Puts the newest removal back and looks again.
     func undo() async {
         guard !isRemoving, isSettled, let batch = batches.last else { return }
-        isRemoving = true
+        let back = batch.report.results.filter { $0.error == nil }.map(\.item)
+        moving = TrashMove(items: back.count, bytes: back.reduce(0) { $0 + $1.bytes }, isUndo: true)
         batches.removeLast()
         let failed = await sweeper.restore(batch.report)
         trashMovedAt = .now
@@ -275,8 +278,13 @@ struct SweepOutcome {
     }
 
     private func finishChange() {
-        isRemoving = false
+        moving = nil
         changed = .now
         announce(outcome?.title ?? "")
     }
+
+    #if DEBUG
+    /// A move that never ends, for checking the screen. Nothing is moved.
+    func showSampleMoving() { moving = TrashMove(items: ticked.count, bytes: selectedBytes) }
+    #endif
 }

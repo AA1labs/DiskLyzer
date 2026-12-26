@@ -15,11 +15,14 @@ struct DuplicatesView: View {
                 VStack(spacing: 0) {
                     header
                     Divider().overlay(Palette.separator)
-                    if duplicates.rows.isEmpty {
-                        empty.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        list
+                    Group {
+                        if duplicates.rows.isEmpty {
+                            empty.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            list
+                        }
                     }
+                    .analysingCover(duplicates.moving?.analysing)
                     footer
                 }
             }
@@ -95,7 +98,6 @@ struct DuplicatesView: View {
             HStack(spacing: 8) {
                 if !inTrash.isEmpty { TrashReminder() }
                 Spacer()
-                if duplicates.isMoving { ProgressView().controlSize(.small).accessibilityLabel("Checking and moving") }
                 if !inTrash.isEmpty {
                     Button("Undo All") { Task { await model.undo(inTrash) } }
                         .accessibilityLabel("Undo moving duplicates to Trash")

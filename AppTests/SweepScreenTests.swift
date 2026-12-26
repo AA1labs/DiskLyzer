@@ -114,6 +114,30 @@ final class SweepHome: Sendable {
         #expect(model.outcome == nil)
     }
 
+    @Test func aMoveShowsWhatIsMovingUntilItIsOver() async throws {
+        let home = try SweepHome()
+        defer { home.mac.remove() }
+        let gate = Gate()
+        let real = home.model(.installers).sweeper
+        let model = home.model(.installers, sweeper: GatedSweeper(real: real, gate: gate))
+        model.open()
+        await model.task?.value
+        model.toggleAll()
+        let bytes = model.selectedBytes
+        let move = Task { await model.moveToTrash() }
+        await gate.reached()
+        #expect(model.moving == TrashMove(items: 2, bytes: bytes) && model.isRemoving)
+        gate.open()
+        await move.value
+        #expect(model.moving == nil && !model.isRemoving && model.items.isEmpty)
+        let undo = Task { await model.undo() }
+        await gate.reached()
+        #expect(model.moving == TrashMove(items: 2, bytes: bytes, isUndo: true))
+        gate.open()
+        await undo.value
+        #expect(model.moving == nil)
+    }
+
     @Test func selectAllNeverTouchesSharedLeftovers() async throws {
         let home = try SweepHome()
         defer { home.mac.remove() }
@@ -261,4 +285,42 @@ private struct Endless: Sweeper {
     }
     func remove(_ items: [FoundItem]) async -> UninstallReport { await rest.remove(items) }
     func restore(_ report: UninstallReport) async -> [SkippedRemoval] { await rest.restore(report) }
+}
+
+/// Holds each removal and restore until it is opened.
+@MainActor final class Gate {
+    private var held: CheckedContinuation<Void, Never>?
+    private var watcher: CheckedContinuation<Void, Never>?
+
+    func pass() async {
+        await withCheckedContinuation {
+            held = $0
+            watcher?.resume()
+            watcher = nil
+        }
+    }
+
+    func reached() async {
+        if held == nil { await withCheckedContinuation { watcher = $0 } }
+    }
+
+    func open() {
+        held?.resume()
+        held = nil
+    }
+}
+
+private struct GatedSweeper: Sweeper {
+    let real: any Sweeper
+    let gate: Gate
+
+    func find() -> AsyncStream<SweepEvent> { real.find() }
+    func remove(_ items: [FoundItem]) async -> UninstallReport {
+        await gate.pass()
+        return await real.remove(items)
+    }
+    func restore(_ report: UninstallReport) async -> [SkippedRemoval] {
+        await gate.pass()
+        return await real.restore(report)
+    }
 }

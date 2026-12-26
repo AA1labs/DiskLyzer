@@ -56,6 +56,15 @@ import DiskEngine
         #expect(scan.kind == .scan && scan.title == "Scanning Disk")
     }
 
+    @Test func aMoveToTheTrashSaysWhatMovesAndHowFarOnlyIfKnown() {
+        let one = TrashMove(items: 1, bytes: 2_000).analysing
+        #expect(one.kind == .trash && one.fraction == nil)
+        #expect(one.spoken == "Moving to Trash, 1 item, \(Format.bytes(2_000)) to move")
+        #expect(TrashMove(items: 14, bytes: 2_000, done: 2, steps: 8).analysing.fraction == 0.25)
+        let back = TrashMove(items: 3, bytes: 2_000, isUndo: true).analysing
+        #expect(back.spoken == "Putting back, 3 items, \(Format.bytes(2_000)) to put back")
+    }
+
     @Test func removingSaysTheCountButNotWhatIsRemoved() {
         let now = QuickCleanModel.Removing(number: 7, total: 24, name: "npm cache").analysing
         #expect(now.spokenValue == "7 of 24")

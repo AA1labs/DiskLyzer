@@ -17,9 +17,9 @@ struct UninstallFooter: View {
                         }
                     }
                     Spacer()
-                    if model.isFinding || model.isRemoving {
+                    if model.isFinding {
                         ProgressView().controlSize(.small)
-                            .accessibilityLabel(model.isRemoving ? "Moving" : "Looking for files")
+                            .accessibilityLabel("Looking for files")
                     }
                     Button("Move to Trash") { Task { await model.moveToTrash() } }
                         .buttonStyle(.appProminent)

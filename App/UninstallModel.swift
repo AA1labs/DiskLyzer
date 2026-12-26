@@ -11,7 +11,9 @@ import Observation
     /// Shown while the first reading of the apps is still going on.
     private(set) var earlyPaths: [String] = []
     private(set) var isLoading = false
-    private(set) var isRemoving = false
+    /// What is on its way to the Trash, or back.
+    private(set) var moving: TrashMove?
+    var isRemoving: Bool { moving != nil }
     /// When something was last moved to the Trash or put back.
     private(set) var trashMovedAt: ContinuousClock.Instant?
     var search = ""
@@ -31,6 +33,7 @@ import Observation
 
     private struct Batch {
         let report: UninstallReport
+        let bytes: UInt64
         let at: ContinuousClock.Instant
     }
 
@@ -129,6 +132,11 @@ import Observation
     func showSampleReading(_ paths: [String]) {
         (apps, earlyPaths, isLoading) = ([], paths, true)
     }
+
+    /// A move that never ends, for checking the screen. Nothing is moved.
+    func showSampleMoving() {
+        moving = TrashMove(items: summary.apps + summary.files, bytes: summary.bytes)
+    }
     #endif
 
     func toggle(_ path: String) {
@@ -223,12 +231,13 @@ import Observation
     func moveToTrash() async {
         refreshRunning()
         guard canMove, isSettled else { return }
-        isRemoving = true
-        let (moving, items, measured) = (selected, chosenItems, sizes)
-        let report = await uninstaller.remove(apps: moving, items: items)
-        outcome = UninstallOutcome(report: report, apps: moving, sizes: measured)
+        let (chosen, items, measured) = (selected, chosenItems, sizes)
+        moving = TrashMove(items: chosen.count + items.count, bytes: summary.bytes)
+        let report = await uninstaller.remove(apps: chosen, items: items)
+        let moved = UninstallOutcome(report: report, apps: chosen, sizes: measured)
+        outcome = moved
         if report.results.contains(where: { $0.error == nil }) {
-            batches.append(Batch(report: report, at: .now))
+            batches.append(Batch(report: report, bytes: moved.bytes, at: .now))
             trashMovedAt = .now
         }
         let gone = Set(report.results.filter { $0.error == nil }.map(\.item.path))
@@ -238,10 +247,17 @@ import Observation
         finishChange()
     }
 
+    /// What an undo would put back.
+    var nextUndo: TrashMove? {
+        batches.last.map { batch in
+            TrashMove(items: batch.report.results.count { $0.error == nil }, bytes: batch.bytes, isUndo: true)
+        }
+    }
+
     /// Puts the newest removal back.
     func undo() async {
         guard !isRemoving, isSettled, let batch = batches.last else { return }
-        isRemoving = true
+        moving = nextUndo
         batches.removeLast()
         let failed = await uninstaller.restore(batch.report)
         trashMovedAt = .now
@@ -257,7 +273,7 @@ import Observation
     }
 
     private func finishChange() {
-        isRemoving = false
+        moving = nil
         changed = .now
         reload()
     }

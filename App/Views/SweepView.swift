@@ -48,6 +48,7 @@ struct SweepView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+            .analysingCover(list.moving?.analysing)
             footer
         }
     }
@@ -117,7 +118,6 @@ struct SweepView: View {
             HStack(spacing: 10) {
                 Text("\(Format.count(list.ticked.count, "item")) ticked")
                     .monospacedDigit().foregroundStyle(Palette.secondary)
-                if list.isRemoving { ProgressView().controlSize(.small).accessibilityLabel("Moving") }
                 Spacer()
                 Button("Check Again") { list.checkAgain() }.disabled(list.isRemoving || list.isFinding)
                 Button(moveTitle) { Task { await list.moveToTrash() } }

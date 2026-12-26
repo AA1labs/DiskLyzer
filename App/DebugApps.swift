@@ -19,6 +19,7 @@ import Foundation
             model.uninstall.toggle("\(root)/Applications/\(name).app")
         }
         await model.uninstall.ready()
+        if state == "apps-moving" { model.uninstall.showSampleMoving() }
         if state == "apps-removed" { await model.uninstall.moveToTrash() }
         await model.uninstall.ready()
     }

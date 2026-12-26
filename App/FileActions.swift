@@ -68,8 +68,10 @@ extension AppModel {
 
     private func move(_ plan: [(row: DuplicateRow, chosen: Set<NodeID>)]) async {
         guard !duplicates.isMoving, isComplete, collector.stage == .idle, !plan.isEmpty else { return }
-        duplicates.isMoving = true
-        defer { duplicates.isMoving = false }
+        duplicates.moving = TrashMove(
+            items: plan.reduce(0) { $0 + $1.chosen.count },
+            bytes: plan.reduce(0) { $0 + $1.row.group.size * UInt64($1.chosen.count) }, steps: plan.count)
+        defer { duplicates.moving = nil }
         let generation = duplicates.generation
         for (row, chosen) in plan where generation == duplicates.generation {
             await moveToTrash(Array(chosen)) { [weak self] in
@@ -78,6 +80,7 @@ extension AppModel {
             guard generation == duplicates.generation else { return }
             let went = chosen.filter { removal.records[$0] != nil }
             duplicates.settle(row, moved: went, gone: gone(in: row))
+            duplicates.moving?.done += 1
         }
     }
 
