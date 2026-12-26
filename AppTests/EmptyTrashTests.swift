@@ -106,7 +106,8 @@ import Testing
         await trash.ask()
         await trash.confirm()
         guard case .done(let report) = trash.stage else { return #expect(Bool(false)) }
-        #expect(report.offersFinder)
+        #expect(report.offersFinder && report.otherKept.isEmpty && report.needsPassword.map(\.name) == ["shut"])
+        #expect(report.finderTitle == "1 item needs your password")
         await trash.confirmFinder()
         #expect(asked.withLock { $0 } == 0)
         trash.askFinder()

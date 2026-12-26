@@ -138,7 +138,21 @@ import Synchronization
 }
 
 extension TrashReport {
-    var offersFinder: Bool { kept.contains(where: \.noPermission) }
+    var needsPassword: [Kept] { kept.filter(\.noPermission) }
+    var otherKept: [Kept] { kept.filter { !$0.noPermission } }
+    var offersFinder: Bool { !needsPassword.isEmpty }
+
+    /// "12 apps need your password", or items if they are not all apps.
+    var finderTitle: String {
+        let areApps = needsPassword.allSatisfy { $0.name.lowercased().hasSuffix(".app") }
+        let what = Format.count(needsPassword.count, areApps ? "app" : "item")
+        return "\(what) \(needsPassword.count == 1 ? "needs" : "need") your password"
+    }
+
+    var finderReason: String {
+        needsPassword.count == 1 ? "It belongs to the system, so Finder has to delete it."
+            : "They belong to the system, so Finder has to delete them."
+    }
 }
 
 private final class StopFlag: Sendable {

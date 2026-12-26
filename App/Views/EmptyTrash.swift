@@ -91,10 +91,13 @@ struct EmptyTrashSheet: View {
             if report.arrived > 0 {
                 Text("Arrived after you were asked, so left in the Trash: \(report.arrived).")
             }
-            if !report.kept.isEmpty { kept(report.kept) }
-            Text(Self.otherDrives).font(.caption).foregroundStyle(Palette.secondary)
-            if report.offersFinder { Button("Empty with Finder...") { trash.askFinder() } }
-            close
+            if !report.otherKept.isEmpty { kept(report.otherKept) }
+            if report.offersFinder {
+                NeedsFinder(report: report, trash: trash).padding(.top, 10)
+            } else {
+                Text(Self.otherDrives).font(.caption).foregroundStyle(Palette.secondary)
+                close
+            }
         }
     }
 
