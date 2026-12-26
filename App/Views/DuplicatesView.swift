@@ -11,16 +11,24 @@ struct DuplicatesView: View {
         if duplicates.phase == .idle {
             intro
         } else {
-            VStack(spacing: 0) {
-                header
-                Divider().overlay(Palette.separator)
-                if duplicates.rows.isEmpty {
-                    empty.frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    list
+            AnalysingSwap(isBusy: duplicates.phase == .searching, busy: analysing) {
+                VStack(spacing: 0) {
+                    header
+                    Divider().overlay(Palette.separator)
+                    if duplicates.rows.isEmpty {
+                        empty.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        list
+                    }
+                    footer
                 }
-                footer
             }
+        }
+    }
+
+    private var analysing: AnalysingView {
+        AnalysingView(now: duplicates.checking, tool: .duplicates, stopLabel: "Stop searching") {
+            duplicates.stop()
         }
     }
 
@@ -43,13 +51,8 @@ struct DuplicatesView: View {
             HStack {
                 Text(title).font(.system(size: 22, weight: .light)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if duplicates.phase == .searching {
-                    Button("Stop") { duplicates.stop() }.accessibilityLabel("Stop searching")
-                } else {
-                    Button("Search Again") { model.findDuplicates() }.disabled(duplicates.isMoving)
-                }
+                Button("Search Again") { model.findDuplicates() }.disabled(duplicates.isMoving)
             }
-            if duplicates.phase == .searching { progress }
             if let skips { Text(skips).font(.caption).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true) }
         }
@@ -58,22 +61,7 @@ struct DuplicatesView: View {
 
     private var title: String {
         let found = Format.count(duplicates.rows.count, "group")
-        return switch duplicates.phase {
-        case .searching: "Looking for duplicates, \(found) so far"
-        case .stopped: "Stopped, \(found) found"
-        default: "\(found) of duplicates"
-        }
-    }
-
-    private var progress: some View {
-        let now = duplicates.progress
-        return VStack(alignment: .leading, spacing: 3) {
-            ProgressView(value: Double(now?.filesDone ?? 0), total: Double(max(now?.filesTotal ?? 1, 1)))
-                .accessibilityLabel("Search progress")
-            Text("\(now?.filesDone ?? 0) of \(Format.count(now?.filesTotal ?? 0, "file")) compared, "
-                 + "\(Format.bytes(now?.bytesRead ?? 0)) read")
-                .font(.caption).monospacedDigit().foregroundStyle(Palette.secondary)
-        }
+        return duplicates.phase == .stopped ? "Stopped, \(found) found" : "\(found) of duplicates"
     }
 
     private var skips: String? {
@@ -85,12 +73,8 @@ struct DuplicatesView: View {
         return parts.isEmpty ? nil : "Skipped files: " + parts.joined(separator: ", ")
     }
 
-    @ViewBuilder private var empty: some View {
-        if duplicates.phase == .searching {
-            Text("Nothing identical found yet.").foregroundStyle(Palette.secondary)
-        } else {
-            Text("No duplicates found among files of about 1 MB or more.").foregroundStyle(Palette.secondary)
-        }
+    private var empty: some View {
+        Text("No duplicates found among files of about 1 MB or more.").foregroundStyle(Palette.secondary)
     }
 
     private var list: some View {

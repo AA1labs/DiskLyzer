@@ -109,7 +109,13 @@ import AppKit
     /// A window that is only drawn into a file need not be seen.
     private static func hideWhenShooting() {
         guard LaunchOptions.value("--shot") != nil else { return }
-        for window in NSApp.windows { window.alphaValue = 0 }
+        // With `--hold` the window stays drawn, though too faint to see, so that its cost can be measured.
+        let isHeld = LaunchOptions.value("--hold") != nil
+        for window in NSApp.windows {
+            window.alphaValue = isHeld ? 0.01 : 0
+            window.ignoresMouseEvents = true
+            if isHeld && window.isVisible { window.orderFrontRegardless() }
+        }
     }
 
     /// `--shot <file.png>` draws the window into a file, which needs no screen recording permission.
@@ -132,6 +138,11 @@ import AppKit
             await model.layoutTask?.value
             try? await Task.sleep(for: .seconds(1))
             await model.memory.finish()
+            if let seconds = LaunchOptions.value("--hold").flatMap(Int.init) {
+                let isSeen = NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
+                FileHandle.standardError.write(Data("HELD seen=\(isSeen)\n".utf8))
+                try? await Task.sleep(for: .seconds(seconds))
+            }
             save()
             let numbers = NSApp.windows.filter(\.isVisible).map { "\($0.windowNumber)" }.joined(separator: " ")
             FileHandle.standardError.write(Data("WINDOWS \(numbers)\n".utf8))

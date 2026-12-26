@@ -10,11 +10,7 @@ struct AppListPane: View {
         VStack(spacing: 0) {
             controls
             Divider().overlay(Palette.separator)
-            if model.isLoading && model.apps.isEmpty {
-                early
-            } else {
-                list
-            }
+            list
         }
     }
 
@@ -29,23 +25,6 @@ struct AppListPane: View {
             .pickerStyle(.segmented)
         }
         .padding(12)
-    }
-
-    /// Names only, until versions and ownership are known and apps can be ticked.
-    private var early: some View {
-        VStack(spacing: 0) {
-            ProgressView("Reading applications").controlSize(.small).padding(8)
-            List(model.earlyPaths, id: \.self) { path in
-                HStack(spacing: 8) {
-                    AppIcon(path: path, size: 28)
-                    Text(DisplayText.escaped(((path as NSString).lastPathComponent as NSString).deletingPathExtension))
-                        .lineLimit(1).truncationMode(.middle)
-                }
-                .listRowSeparator(.hidden)
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-        }
     }
 
     private var list: some View {

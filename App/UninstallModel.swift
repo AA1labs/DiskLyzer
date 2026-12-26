@@ -124,6 +124,13 @@ import Observation
         }
     }
 
+    #if DEBUG
+    /// The first reading of the apps, for a picture.
+    func showSampleReading(_ paths: [String]) {
+        (apps, earlyPaths, isLoading) = ([], paths, true)
+    }
+    #endif
+
     func toggle(_ path: String) {
         guard !isRemoving, apps.contains(where: { $0.path == path && $0.isRemovable }) else { return }
         ticked.formSymmetricDifference([path])

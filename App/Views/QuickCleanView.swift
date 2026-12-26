@@ -41,17 +41,27 @@ struct QuickCleanView: View {
     private var list: some View {
         VStack(spacing: 0) {
             QuickCleanSearch(quick: quick)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    result
-                    QuickCleanList(model: model)
+            AnalysingSwap(isBusy: analysing != nil, busy: analysing) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        result
+                        QuickCleanList(model: model)
+                    }
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 680, alignment: .leading)
-                .padding(20)
-                .frame(maxWidth: .infinity)
             }
             footer
         }
+    }
+
+    /// In place of the list while it is checked, or removed from.
+    private var analysing: AnalysingView? {
+        if quick.isFinding {
+            return AnalysingView(now: quick.checking, tool: .quickClean, stopLabel: "Stop looking") { quick.stop() }
+        }
+        return quick.removing.map { AnalysingView(now: $0.analysing, tool: .quickClean, delay: .zero) }
     }
 
     private var topBar: some View {
@@ -99,14 +109,6 @@ struct QuickCleanView: View {
         VStack(spacing: 0) {
             Divider().overlay(Palette.separator)
             HStack(spacing: 10) {
-                if let removing = quick.removing {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ProgressView(value: Double(removing.number - 1), total: Double(removing.total))
-                            .accessibilityLabel("Removal progress")
-                        Text(removing.text).font(.caption).foregroundStyle(Palette.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                    }
-                }
                 Spacer()
                 Button("Check Again") { quick.checkAgain() }.disabled(quick.isRemoving)
                 Button(quick.selected.isEmpty ? "Free Space..." : "Free \(Format.bytes(quick.selectedBytes))...") {

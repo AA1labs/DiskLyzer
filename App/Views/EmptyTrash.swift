@@ -74,18 +74,9 @@ struct EmptyTrashSheet: View {
     }
 
     private func progress(_ now: TrashProgress) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Emptying the Trash").font(.title3.weight(.light))
-            ProgressView(value: Double(now.done), total: Double(max(now.total, 1)))
-                .accessibilityLabel("Emptying progress")
-            HStack {
-                Text("\(now.done.formatted()) of \(Format.count(now.total, "item")), "
-                     + "\(Format.bytes(now.freedBytes)) freed")
-                    .monospacedDigit()
-                Spacer()
-                Button("Stop") { trash.stop() }.accessibilityHint("Stops after the current item")
-            }
-        }
+        AnalysingView(now: now.analysing, tool: .trash, delay: .zero) { trash.stop() }
+            .accessibilityHint("Stops after the current item")
+            .frame(maxWidth: .infinity)
     }
 
     private func result(_ report: TrashReport) -> some View {

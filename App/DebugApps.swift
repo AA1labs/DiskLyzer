@@ -10,6 +10,9 @@ import Foundation
         model.uninstall = services(root: root, running: state == "apps-running")
         model.showApplications()
         await model.uninstall.ready()
+        if state == "apps-loading" {
+            return model.uninstall.showSampleReading(model.uninstall.apps.map(\.path))
+        }
         guard state != "apps" else { return }
         let names = state == "apps-admin" ? ["Sketch Board"] : ["Paper Plane", "Sketch Board"]
         for name in names {

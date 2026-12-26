@@ -36,14 +36,16 @@ struct SweepView: View {
     private var content: some View {
         VStack(spacing: 0) {
             status
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let outcome = list.outcome { result(outcome) }
-                    SweepList(model: model, list: list)
+            AnalysingSwap(isBusy: list.isFinding, busy: analysing) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let outcome = list.outcome { result(outcome) }
+                        SweepList(model: model, list: list)
+                    }
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 680, alignment: .leading)
-                .padding(20)
-                .frame(maxWidth: .infinity)
             }
             footer
         }
@@ -73,43 +75,19 @@ struct SweepView: View {
     }
 
     @ViewBuilder private var status: some View {
-        if list.isFinding || list.wasStopped {
-            VStack(alignment: .leading, spacing: 4) {
-                if list.isFinding { searching } else { Text("Stopped. The list is incomplete.") }
-            }
-            .font(.callout)
-            .frame(maxWidth: 680, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
-            .frame(maxWidth: .infinity)
+        if list.wasStopped {
+            Text("Stopped. The list is incomplete.")
+                .font(.callout)
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .frame(maxWidth: .infinity)
         }
     }
 
-    private var searching: some View {
-        let done = list.progress?.done ?? 0
-        let total = list.progress?.total ?? 0
-        return Group {
-            HStack(spacing: 10) {
-                if total > 0 {
-                    ProgressView(value: Double(done), total: Double(total)).accessibilityLabel("Search progress")
-                } else {
-                    ProgressView().progressViewStyle(.linear).accessibilityLabel("Search progress")
-                }
-                Button("Stop") { list.stop() }.controlSize(.small).accessibilityLabel("Stop looking")
-            }
-            HStack {
-                Text(count(done, total))
-                Spacer()
-                Text("\(Format.count(list.items.count, "item")), \(Format.bytes(list.foundBytes)) found so far")
-            }
-            .monospacedDigit()
-        }
-    }
-
-    private func count(_ done: Int, _ total: Int) -> String {
-        if total > 0 { return "Checking \(min(done + 1, total).formatted()) of \(total.formatted())" }
-        if done > 0 { return "Looked at \(Format.count(done, "item"))" }
-        return list.kind == .leftovers ? "Looking for installed apps" : "Looking"
+    private var analysing: AnalysingView {
+        AnalysingView(now: list.checking, tool: list.kind == .leftovers ? .leftovers : .installers,
+                      stopLabel: "Stop looking") { list.stop() }
     }
 
     private func result(_ outcome: SweepOutcome) -> some View {

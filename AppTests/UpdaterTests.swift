@@ -81,7 +81,7 @@ import Testing
         #expect(info["SUScheduledCheckInterval"] as? Int == 86_400)
         #expect(info["SUVerifyUpdateBeforeExtraction"] as? Bool == true)
         #expect(info["SUEnableSystemProfiling"] as? Bool == false)
-        #expect(info["CFBundleShortVersionString"] as? String == "0.9.1")
-        #expect(info["CFBundleVersion"] as? String == "2")
+        #expect(info["CFBundleShortVersionString"] as? String == "0.9.2")
+        #expect(info["CFBundleVersion"] as? String == "3")
     }
 }

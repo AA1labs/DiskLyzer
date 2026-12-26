@@ -10,15 +10,8 @@ struct ApplicationsView: View {
         VStack(spacing: 0) {
             topBar
             Divider().overlay(Palette.separator)
-            HStack(spacing: 0) {
-                AppListPane(model: uninstall).frame(width: 340)
-                Divider().overlay(Palette.separator)
-                VStack(spacing: 0) {
-                    notice
-                    AppDetailPane(app: model, model: uninstall)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    UninstallFooter(model: uninstall)
-                }
+            AnalysingSwap(isBusy: isReading, busy: AnalysingView(now: uninstall.reading, tool: .applications)) {
+                panes
             }
         }
         .ignoresSafeArea(edges: .top)
@@ -27,6 +20,22 @@ struct ApplicationsView: View {
             while !Task.isCancelled {
                 uninstall.refreshRunning()
                 try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// The first reading, before there is anything to list.
+    private var isReading: Bool { uninstall.isLoading && uninstall.apps.isEmpty }
+
+    private var panes: some View {
+        HStack(spacing: 0) {
+            AppListPane(model: uninstall).frame(width: 340)
+            Divider().overlay(Palette.separator)
+            VStack(spacing: 0) {
+                notice
+                AppDetailPane(app: model, model: uninstall)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                UninstallFooter(model: uninstall)
             }
         }
     }
