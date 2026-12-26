@@ -85,9 +85,8 @@ struct SweepView: View {
         }
     }
 
-    private var analysing: AnalysingView {
-        AnalysingView(now: list.checking, tool: list.kind == .leftovers ? .leftovers : .installers,
-                      stopLabel: "Stop looking") { list.stop() }
+    private var analysing: AnalysingView<AnalysingStop> {
+        AnalysingView(now: list.checking, stopLabel: "Stop looking") { list.stop() }
     }
 
     private func result(_ outcome: SweepOutcome) -> some View {

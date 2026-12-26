@@ -2,32 +2,15 @@ import DiskEngine
 import SwiftUI
 
 /// The startup disk large, then a small block for each other disk and for a scanned folder.
-/// A running scan takes their place.
 struct DiskArea: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if let progress = model.scanning {
-                ScanBlock(model: model, progress: progress, name: name(of: progress), detail: detail)
-            } else {
-                VStack(alignment: .leading, spacing: 20) {
-                    if let disk = model.startupDisk { StartupDisk(model: model, disk: disk) }
-                    others
-                }
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            if let disk = model.startupDisk { StartupDisk(model: model, disk: disk) }
+            others
         }
-        .alert("Could not eject \"\(model.disks.failure?.name ?? "")\"", isPresented: hasFailed,
-               presenting: model.disks.failure) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { failure in
-            Text(failure.message)
-        }
-    }
-
-    private var hasFailed: Binding<Bool> {
-        Binding(get: { model.disks.failure != nil }, set: { if !$0 { model.disks.failure = nil } })
     }
 
     @ViewBuilder private var others: some View {
@@ -42,16 +25,6 @@ struct DiskArea: View {
             }
             .animation(reduceMotion ? nil : .default, value: volumes.map(\.url))
         }
-    }
-
-    private var scannedDisk: VolumeInfo? { model.volumes.first { $0.url == model.scanRow } }
-
-    private var detail: String {
-        scannedDisk.map { DiskWording.description(total: $0.total, traits: $0.traits) } ?? " "
-    }
-
-    private func name(of progress: AppModel.ScanProgress) -> String {
-        scannedDisk?.name ?? DisplayText.escaped(progress.url.lastPathComponent)
     }
 }
 

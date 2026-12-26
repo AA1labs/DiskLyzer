@@ -26,8 +26,8 @@ struct DuplicatesView: View {
         }
     }
 
-    private var analysing: AnalysingView {
-        AnalysingView(now: duplicates.checking, tool: .duplicates, stopLabel: "Stop searching") {
+    private var analysing: AnalysingView<AnalysingStop> {
+        AnalysingView(now: duplicates.checking, stopLabel: "Stop searching") {
             duplicates.stop()
         }
     }

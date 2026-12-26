@@ -1,19 +1,25 @@
 import DiskEngine
 import Foundation
 
-/// What the big animation says while something is checked or removed.
+/// What is said under the animation while something is scanned, checked or removed.
 struct Analysing: Equatable {
+    let kind: FinKind
     let title: String
     /// Zero while no size is known.
     var bytes: UInt64 = 0
     var note = "found"
-    /// Where it is now. It changes too often to be spoken.
-    var place: String?
-    /// False where there is never a place, so that no empty line is left for one.
-    var hasPlaces = true
+    /// A number of things, where that and not a size is what has been found.
+    var tally: String?
+    /// How far it is in words, which is only spoken.
     var count: String?
     /// The share done. Nil while the total is not known.
     var fraction: Double?
+
+    init(_ kind: FinKind, title: String, bytes: UInt64 = 0, note: String = "found", tally: String? = nil,
+         count: String? = nil, fraction: Double? = nil) {
+        (self.kind, self.title, self.bytes, self.note) = (kind, title, bytes, note)
+        (self.tally, self.count, self.fraction) = (tally, count, fraction)
+    }
 
     static func fraction(_ done: Int, of total: Int) -> Double? {
         guard total > 0 else { return nil }
@@ -27,10 +33,21 @@ struct Analysing: Equatable {
         return "\(min(max(number, 0), total).formatted()) of \(all)"
     }
 
-    var figure: String? { bytes > 0 ? Format.bytes(bytes) : nil }
+    var figure: String? { bytes > 0 ? Format.bytes(bytes) : tally }
 
-    var spoken: String {
-        [title, count, figure.map { "\($0) \(note)" }].compactMap { $0 }.joined(separator: ", ")
+    var spokenValue: String {
+        let size = bytes > 0 ? "\(Format.bytes(bytes)) \(note)" : nil
+        return [count, size].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    var spoken: String { [title, spokenValue].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
+
+extension AppModel.ScanProgress {
+    func analysing(name: String) -> Analysing {
+        let share = gauge.percent.map { "about \($0)% of used space" }
+        let found = [Format.count(items, "item"), share].compactMap { $0 }.joined(separator: ", ")
+        return Analysing(.scan, title: "Scanning \(name)", bytes: bytes, count: found, fraction: gauge.share)
     }
 }
 
@@ -38,8 +55,7 @@ extension QuickCleanModel {
     var checking: Analysing {
         let done = search?.done ?? 0
         let total = search?.total ?? 0
-        let place = search?.current.map { $0 == "Trash" ? $0 : "~/" + $0 }
-        return Analysing(title: "Checking caches", bytes: foundBytes, place: place.map(DisplayText.escaped),
+        return Analysing(.quickClean, title: "Checking caches", bytes: foundBytes,
                          count: Analysing.position(done + 1, of: total) ?? "Listing places",
                          fraction: Analysing.fraction(done, of: total))
     }
@@ -47,7 +63,7 @@ extension QuickCleanModel {
 
 extension QuickCleanModel.Removing {
     var analysing: Analysing {
-        Analysing(title: "Removing", place: DisplayText.escaped(name), count: Analysing.position(number, of: total),
+        Analysing(.trash, title: "Removing", count: Analysing.position(number, of: total),
                   fraction: Analysing.fraction(number - 1, of: total))
     }
 }
@@ -58,8 +74,8 @@ extension SweepModel {
         let total = progress?.total ?? 0
         let unknown = done > 0 ? "Looked at \(Format.count(done, "item"))"
             : kind == .leftovers ? "Looking for installed apps" : "Looking"
-        return Analysing(title: "Looking for \(kind.title.lowercased())", bytes: foundBytes,
-                         place: progress?.current.map { DisplayText.escaped(($0 as NSString).abbreviatingWithTildeInPath) },
+        return Analysing(kind == .leftovers ? .leftovers : .installers,
+                         title: "Looking for \(kind.title.lowercased())", bytes: foundBytes,
                          count: Analysing.position(done + 1, of: total) ?? unknown,
                          fraction: Analysing.fraction(done, of: total))
     }
@@ -69,24 +85,26 @@ extension DuplicatesModel {
     var checking: Analysing {
         let done = progress?.filesDone ?? 0
         let total = progress?.filesTotal ?? 0
-        let groups = Format.count(rows.count, "group")
-        return Analysing(title: "Comparing files", bytes: rows.reduce(0) { $0 + $1.freeable },
-                         place: "\(groups) so far, \(Format.bytes(progress?.bytesRead ?? 0)) read",
+        return Analysing(.duplicates, title: "Comparing files", bytes: rows.reduce(0) { $0 + $1.freeable },
                          count: Analysing.position(done, of: total, "file") ?? "Listing files",
                          fraction: Analysing.fraction(done, of: total))
     }
 }
 
+extension LargeFilesModel {
+    var checking: Analysing { Analysing(.largeFiles, title: "Finding large files") }
+}
+
 extension UninstallModel {
     var reading: Analysing {
-        Analysing(title: "Reading applications", hasPlaces: false,
-                  count: earlyPaths.isEmpty ? nil : Format.count(earlyPaths.count, "app"))
+        let apps = earlyPaths.isEmpty ? nil : Format.count(earlyPaths.count, "app")
+        return Analysing(.applications, title: "Reading applications", tally: apps, count: apps)
     }
 }
 
 extension TrashProgress {
     var analysing: Analysing {
-        Analysing(title: "Emptying the Trash", bytes: freedBytes, note: "freed", hasPlaces: false,
+        Analysing(.trash, title: "Emptying the Trash", bytes: freedBytes, note: "freed",
                   count: Analysing.position(done, of: total, "item"), fraction: Analysing.fraction(done, of: total))
     }
 }

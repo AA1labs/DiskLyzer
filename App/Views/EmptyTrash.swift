@@ -74,7 +74,7 @@ struct EmptyTrashSheet: View {
     }
 
     private func progress(_ now: TrashProgress) -> some View {
-        AnalysingView(now: now.analysing, tool: .trash, delay: .zero) { trash.stop() }
+        AnalysingView(now: now.analysing, delay: .zero) { trash.stop() }
             .accessibilityHint("Stops after the current item")
             .frame(maxWidth: .infinity)
     }

@@ -201,13 +201,3 @@ private struct Endless: Sweeper {
     func remove(_ items: [FoundItem]) async -> UninstallReport { fatalError("Nothing to remove") }
     func restore(_ report: UninstallReport) async -> [SkippedRemoval] { [] }
 }
-
-@Suite struct LiveListHeightTests {
-    @Test func itGrowsToSixRowsAndNeverShrinks() {
-        #expect(LiveListHeight.rows(showing: 0, folders: 0) == 0)
-        #expect(LiveListHeight.rows(showing: 0, folders: 3) == 3)
-        #expect(LiveListHeight.rows(showing: 3, folders: 2) == 3)
-        #expect(LiveListHeight.rows(showing: 3, folders: 9) == 6)
-        #expect(LiveListHeight.rows(showing: 6, folders: 0) == 6)
-    }
-}

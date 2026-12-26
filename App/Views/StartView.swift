@@ -8,15 +8,11 @@ struct StartView: View {
     private static let margin: CGFloat = 40
 
     var body: some View {
-        GeometryReader { space in
-            let width = max(min(space.size.width - 2 * Self.margin, 960), 0)
-            PageScroll {
-                page(width: width)
-                    .frame(width: width, alignment: .leading)
-                    // Held at the top, so the disk block does not move when a scan starts.
-                    .padding(.top, 40)
-                    .padding(.bottom, 16)
-                    .frame(maxWidth: .infinity)
+        Group {
+            if let progress = model.scanning {
+                ScanningView(model: model, progress: progress)
+            } else {
+                idle
             }
         }
         .onAppear {
@@ -30,6 +26,29 @@ struct StartView: View {
         } message: { mode in
             Text("\(mode.rawValue) needs a finished scan.")
         }
+        .alert("Could not eject \"\(model.disks.failure?.name ?? "")\"", isPresented: hasEjectFailed,
+               presenting: model.disks.failure) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { failure in
+            Text(failure.message)
+        }
+    }
+
+    private var idle: some View {
+        GeometryReader { space in
+            let width = max(min(space.size.width - 2 * Self.margin, 960), 0)
+            PageScroll {
+                page(width: width)
+                    .frame(width: width, alignment: .leading)
+                    .padding(.top, 40)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var hasEjectFailed: Binding<Bool> {
+        Binding(get: { model.disks.failure != nil }, set: { if !$0 { model.disks.failure = nil } })
     }
 
     private func page(width: CGFloat) -> some View {

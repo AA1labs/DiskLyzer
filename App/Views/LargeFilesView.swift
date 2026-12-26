@@ -39,7 +39,7 @@ struct LargeFilesView: View {
 
     @ViewBuilder private var empty: some View {
         if model.files.isLoading {
-            ProgressView("Listing files").controlSize(.small)
+            AnalysingView(now: model.files.checking)
         } else {
             Text(model.files.rows.isEmpty ? "No files of 1 MB or more here." : "No name matches.")
                 .foregroundStyle(Palette.secondary)

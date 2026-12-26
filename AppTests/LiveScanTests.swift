@@ -25,8 +25,8 @@ import Testing
     /// Sends an update and waits until the model has taken it.
     func send(_ tree: DiskSnapshot? = nil, finished: Set<NodeID> = []) async throws {
         let mark = "/mark/\(UUID().uuidString)"
-        fake.send(tree ?? snapshot, folder: mark, finished: finished)
-        try await until { model.scanning?.folder == mark }
+        fake.send(tree ?? snapshot, waitingOn: mark, finished: finished)
+        try await until { model.waitingOn == mark }
         await model.layoutTask?.value
     }
 
@@ -44,76 +44,6 @@ import Testing
 }
 
 @Suite @MainActor struct LiveScanTests {
-    @Test func eachRowSaysWhetherItIsWaitingReadingOrFinished() {
-        let waiting = LiveFolder(id: 1, name: "a", bytes: 0, isFinished: false)
-        let reading = LiveFolder(id: 2, name: "b", bytes: 2000, isFinished: false)
-        let finished = LiveFolder(id: 3, name: "c", bytes: 2000, isFinished: true)
-        let empty = LiveFolder(id: 4, name: "d", bytes: 0, isFinished: true)
-        #expect([waiting, reading, finished, empty].map(\.state) == [.waiting, .reading, .finished, .finished])
-        #expect(waiting.sizeText == "Waiting" && reading.sizeText == Format.bytes(2000) + " so far")
-        #expect(finished.sizeText == Format.bytes(2000) && empty.sizeText == Format.bytes(0))
-        #expect(waiting.spokenLabel == "a, waiting")
-        #expect(reading.spokenLabel == "b, \(Format.bytes(2000)) so far, still reading")
-        #expect(finished.spokenLabel == "c, \(Format.bytes(2000)), finished")
-    }
-
-    @Test func theOrderIsHeldWhileThePointerIsOverTheList() async throws {
-        let live = try await Live()
-        defer { live.fixture.remove() }
-        live.model.liveSortInterval = .zero
-        try await live.send()
-        live.model.holdLiveOrder(true)
-        let grown = try await live.grown()
-        try await live.send(grown)
-        #expect(live.model.liveFolders.map(\.name) == ["project", "media", "repo"])
-        #expect(live.model.liveFolders[1].bytes > live.model.liveFolders[0].bytes)
-        // Leaving sorts at once, without waiting for the next update.
-        live.model.liveSortInterval = .seconds(3600)
-        live.model.holdLiveOrder(false)
-        #expect(live.model.liveFolders.map(\.name) == ["media", "project", "repo"])
-    }
-
-    @Test func clickingARowOpensThatFolderReadsItFirstAndLetsTheOrderGo() async throws {
-        let live = try await Live()
-        defer { live.fixture.remove() }
-        live.model.liveSortInterval = .zero
-        try await live.send()
-        live.model.holdLiveOrder(true)
-        let row = try #require(live.model.liveFolders.last)
-        live.model.openChart(row.id)
-        #expect(live.model.screen == .browser && live.model.navigation.current == row.id)
-        #expect(live.fake.control?.priority == row.id)
-        // The list is gone, so nothing will say that the pointer has left it.
-        live.model.showStart()
-        try await live.send(try await live.grown())
-        #expect(live.model.liveFolders.first?.name == "media")
-    }
-
-    @Test func theRootFoldersAreListedLargestFirstWithTheirState() async throws {
-        let live = try await Live()
-        defer { live.fixture.remove() }
-        #expect(live.model.liveFolders.isEmpty && !live.model.canOpenChart)
-        try await live.send(finished: [live.id("media")])
-        #expect(live.model.liveFolders.map(\.name) == ["project", "media", "repo"])
-        #expect(live.model.liveFolders.map(\.isFinished) == [false, true, false])
-        #expect(live.model.liveFolders.first?.bytes == live.snapshot.info(try live.id("project"))?.bytes)
-        #expect(live.model.screen == .start && live.model.canOpenChart)
-    }
-
-    @Test func theListIsSortedAgainOnlyNowAndThen() async throws {
-        let live = try await Live()
-        defer { live.fixture.remove() }
-        live.model.liveSortInterval = .seconds(3600)
-        try await live.send()
-        let grown = try await live.grown()
-        try await live.send(grown)
-        #expect(live.model.liveFolders.map(\.name) == ["project", "media", "repo"])
-        #expect((live.model.liveFolders[1].bytes) > live.model.liveFolders[0].bytes)
-        live.model.liveSortInterval = .zero
-        try await live.send(grown)
-        #expect(live.model.liveFolders.map(\.name) == ["media", "project", "repo"])
-    }
-
     @Test func openingEarlyEntersTheFolderAndReadsItFirst() async throws {
         let live = try await Live()
         defer { live.fixture.remove() }
@@ -121,7 +51,9 @@ import Testing
         #expect(live.model.screen == .start)
         try await live.send()
         let project = try live.id("project")
-        live.model.openChart(project)
+        #expect(live.model.screen == .start && live.model.canOpenChart)
+        live.model.openChart()
+        live.model.enter(project)
         await live.model.layoutTask?.value
         #expect(live.model.screen == .browser && live.model.navigation.current == project)
         #expect(live.model.map.node == project && live.model.scanning != nil && !live.model.isComplete)
@@ -143,7 +75,8 @@ import Testing
         defer { live.fixture.remove() }
         try await live.send()
         let project = try live.id("project")
-        live.model.openChart(project)
+        live.model.openChart()
+        live.model.enter(project)
         live.model.viewMode = .bars
         let modules = try live.id("node_modules", under: project)
         live.model.selection = modules
@@ -151,7 +84,7 @@ import Testing
         await live.finish()
         #expect(live.model.screen == .browser && live.model.navigation.current == project)
         #expect(live.model.selection == modules && live.model.viewMode == .bars)
-        #expect(live.model.isComplete && live.model.scanning == nil && live.model.liveFolders.isEmpty)
+        #expect(live.model.isComplete && live.model.scanning == nil && !live.model.canOpenChart)
         #expect(live.model.map.problems.map(\.id) == [modules])
     }
 
@@ -159,11 +92,12 @@ import Testing
         let live = try await Live()
         defer { live.fixture.remove() }
         try await live.send()
-        live.model.openChart(try live.id("project"))
+        live.model.openChart()
+        live.model.enter(try live.id("project"))
         live.model.showStart()
         try await live.send(finished: [live.id("repo")])
-        #expect(live.model.liveFolders.first { $0.name == "repo" }?.isFinished == true)
         live.model.openChart()
+        #expect(!live.model.isPartial(try live.id("repo")))
         #expect(live.model.screen == .browser && live.model.navigation.current == 0)
         #expect(live.fake.scans == 1)
     }
@@ -181,7 +115,8 @@ import Testing
         defer { live.fixture.remove() }
         try await live.send()
         let project = try live.id("project")
-        live.model.openChart(project)
+        live.model.openChart()
+        live.model.enter(project)
         live.model.showStart()
         await live.finish()
         #expect(live.model.screen == .start && live.model.finishedScan == live.fixture.root)
@@ -195,14 +130,15 @@ import Testing
         let live = try await Live()
         defer { live.fixture.remove() }
         try await live.send()
-        live.model.openChart(try live.id("project"))
+        live.model.openChart()
+        live.model.enter(try live.id("project"))
         let task = live.model.scanTask
         live.model.cancelScan()
         live.fake.send(live.snapshot, complete: true)
         await task?.value
         #expect(live.model.screen == .start && live.model.scanning == nil && live.model.snapshot == nil)
         #expect(live.model.navigation.current == 0 && live.model.map.info == nil)
-        #expect(live.model.finishedScan == nil && live.model.liveFolders.isEmpty)
+        #expect(live.model.finishedScan == nil && !live.model.canOpenChart)
     }
 
     @Test func aFailureOnTheChartReturnsToTheStartScreen() async throws {

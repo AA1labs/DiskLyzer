@@ -56,16 +56,12 @@ func read(_ fixture: Fixture) async throws -> DiskSnapshot {
         let model = fake.model()
         model.scan(fixture.root)
         #expect(model.screen == .start && model.scanning?.url == fixture.root && model.scanRow == nil)
-        fake.send(snapshot, folder: "/a/b")
-        try await until { model.scanning?.folder == "/a/b" }
+        fake.send(snapshot)
+        try await until { model.scanning?.bytes != 0 }
         let root = try #require(snapshot.info(0))
         #expect(model.scanning?.bytes == root.bytes)
         #expect(model.scanning?.items == root.fileCount + root.folderCount)
         #expect(model.screen == .start && model.snapshot == nil && !model.isComplete)
-        // An update between two folders keeps the last one shown.
-        fake.send(snapshot, waitingOn: "/slow")
-        try await until { model.waitingOn == "/slow" }
-        #expect(model.scanning?.folder == "/a/b")
     }
 
     @Test func aDiskIsShownInItsOwnRow() throws {

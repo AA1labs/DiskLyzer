@@ -10,7 +10,7 @@ struct ApplicationsView: View {
         VStack(spacing: 0) {
             topBar
             Divider().overlay(Palette.separator)
-            AnalysingSwap(isBusy: isReading, busy: AnalysingView(now: uninstall.reading, tool: .applications)) {
+            AnalysingSwap(isBusy: isReading, busy: AnalysingView(now: uninstall.reading)) {
                 panes
             }
         }

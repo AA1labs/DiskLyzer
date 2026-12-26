@@ -14,12 +14,10 @@ Installers. A tile shows what the last check found, and otherwise what it is for
 Large Files and Duplicates need a scan, and offer to start one. The Trash size is dropped after DiskLyzer moves
 something to or from the Trash.
 
-A scan runs on the start screen: the block at the top shows the size found, the item count, the folder being
-read, **Open** and **Cancel**. Below it the top folders are listed, largest first, with the size
-so far and whether each is being read, finished or still waiting. The top folders are read in turn, so each
-shows a size early. Click a row to open the chart inside it while the scan goes on, or **Open** (Return) for
-the whole scan. Escape cancels. The list keeps its order while the pointer is over it. The folder on screen is
-read first. If you do nothing, the chart opens when the scan has finished.
+A scan runs on the start screen, which shows an animated ring, the size found so far, **Open** and **Stop**.
+For a whole disk a thin bar shows about how much of the used space has been found; a folder has no bar. **Open**
+(Return) shows the chart while the scan goes on, and Escape stops the scan. The folder on screen is read first.
+If you do nothing, the chart opens when the scan has finished.
 
 The chart fills in while you look at it, with sizes that may still grow marked "so far". Removing, the Review
 List, safety flags and asking Claude or Codex are available when the scan finishes. **Cancel** discards what

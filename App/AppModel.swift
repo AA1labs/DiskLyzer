@@ -43,9 +43,8 @@ import Observation
     /// The root's finished folders in the picture that is shown.
     private var finishedFolders: Set<NodeID> = []
     private var isLayingOut = false
-    /// The least time between two chart refreshes, and between two sorts of the live list.
+    /// The least time between two chart refreshes.
     var liveRefresh = Duration.milliseconds(500)
-    var liveSortInterval = Duration.seconds(1)
     /// True once `snapshot` is the whole tree. Until then nothing may be removed or sent.
     var isComplete = false
     private(set) var scanNumber = 0
@@ -158,7 +157,7 @@ import Observation
         let path = url.resolvingSymlinksInPath().path
         volume = volumes.first { $0.url.path == path }
         screen = .start
-        scanning = ScanProgress(url: url)
+        scanning = ScanProgress(url: url, used: volume.flatMap { ScanGauge.used(total: $0.total, free: $0.free) })
         start(url)
     }
 
@@ -215,8 +214,7 @@ import Observation
     private func progress(_ update: ScanUpdate) {
         scanning = scanning?.updated(by: update)
         let now = ContinuousClock.now
-        live = live.taking(update.snapshot, finished: update.finishedFolders,
-                           sortEvery: liveSortInterval, now: now)
+        live = live.taking(update.snapshot, finished: update.finishedFolders)
         // A layout that takes long is left to finish, or none would ever be shown.
         let isDue = live.shownAt.map { now - $0 >= liveRefresh } ?? true
         guard screen == .browser, isDue, !isLayingOut else { return }
@@ -250,22 +248,16 @@ import Observation
 
     // MARK: The chart while scanning
 
-    var liveFolders: [LiveFolder] { live.folders }
-
     var canOpenChart: Bool { live.latest != nil }
 
-    /// Keeps the live list in its order while the pointer is over it.
-    func holdLiveOrder(_ held: Bool) { live = live.holdingOrder(held, now: .now) }
-
-    /// Opens the chart before the scan has ended, in `id`.
-    func openChart(_ id: NodeID = 0) {
-        guard scanning != nil, live.latest?.info(id) != nil else { return }
+    /// Opens the chart before the scan has ended.
+    func openChart() {
+        guard scanning != nil, live.latest != nil else { return }
         live.isOpened = true
         wantedView = nil
-        holdLiveOrder(false)
         takeLatest()
         screen = .browser
-        enter(id)
+        enter(0)
         prioritizeCurrent()
         refreshLayout()
     }
@@ -409,12 +401,13 @@ import Observation
     }
 
     #if DEBUG
-    /// Fixed figures for checking the start screen without scanning.
-    func showSampleScan(waiting: Bool) {
-        let url = URL(fileURLWithPath: "/", isDirectory: true)
-        scanning = ScanProgress(url: url, bytes: 128_400_000_000, items: 1_284_113,
-                                folder: "/Users/sample/Library/Developer/Xcode/DerivedData/Sample-abcdefgh/Build/"
-                                    + "Intermediates.noindex/Sample.build/Debug/Objects-normal/arm64")
+    /// Fixed figures for checking the start screen without scanning. A folder scan has no `used`.
+    func showSampleScan(waiting: Bool, isFolder: Bool = false) {
+        let url = URL(fileURLWithPath: isFolder ? "/Users/sample/Projects" : "/", isDirectory: true)
+        let used: UInt64? = isFolder ? nil : 410_000_000_000
+        let found: UInt64 = 191_500_000_000
+        scanning = ScanProgress(url: url, bytes: found, items: 1_284_113, used: used,
+                                gauge: ScanGauge.empty.taking(found: found, used: used))
         waitingOn = waiting ? "/Users/sample/Library/CloudStorage/Drive" : nil
     }
 
@@ -425,9 +418,8 @@ import Observation
         let finished = Set(folders.enumerated().filter { $0.offset % 2 == 1 }.map(\.element.id))
         discardResults()
         screen = .start
-        scanning = ScanProgress(url: url, bytes: root.bytes, items: root.fileCount + root.folderCount,
-                                folder: url.path + "/" + (folders.first?.name ?? ""))
-        live = live.taking(tree, finished: finished, sortEvery: liveSortInterval, now: .now)
+        scanning = ScanProgress(url: url, bytes: root.bytes, items: root.fileCount + root.folderCount)
+        live = live.taking(tree, finished: finished)
         if chart { openChart() }
     }
     #endif

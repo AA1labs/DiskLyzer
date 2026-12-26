@@ -57,11 +57,11 @@ struct QuickCleanView: View {
     }
 
     /// In place of the list while it is checked, or removed from.
-    private var analysing: AnalysingView? {
+    private var analysing: AnalysingView<AnalysingStop>? {
         if quick.isFinding {
-            return AnalysingView(now: quick.checking, tool: .quickClean, stopLabel: "Stop looking") { quick.stop() }
+            return AnalysingView(now: quick.checking, stopLabel: "Stop looking") { quick.stop() }
         }
-        return quick.removing.map { AnalysingView(now: $0.analysing, tool: .quickClean, delay: .zero) }
+        return quick.removing.map { AnalysingView(now: $0.analysing, delay: .zero) }
     }
 
     private var topBar: some View {

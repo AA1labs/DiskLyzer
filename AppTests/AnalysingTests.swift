@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import DiskEngine
 @testable import DiskLyzer
 
 @Suite struct AnalysingTests {
@@ -26,14 +27,49 @@ import Testing
         #expect(Analysing.position(7, of: 0) == nil)
     }
 
-    @Test func figureOnlyWhenASizeIsKnown() {
-        #expect(Analysing(title: "Checking caches").figure == nil)
-        #expect(Analysing(title: "Checking caches", bytes: 8_400_000_000).figure == Format.bytes(8_400_000_000))
+    @Test func figureOnlyWhenSomethingIsKnown() {
+        #expect(Analysing(.quickClean, title: "Checking caches").figure == nil)
+        #expect(Analysing(.quickClean, title: "Checking caches", bytes: 8_400_000_000).figure
+            == Format.bytes(8_400_000_000))
+        #expect(Analysing(.applications, title: "Reading applications", tally: "84 apps").figure == "84 apps")
     }
 
-    @Test func spokenStatesTitleAndProgressButNotThePlace() {
-        let now = Analysing(title: "Checking caches", bytes: 2_000, place: "~/Library/secret", count: "7 of 24")
+    @Test func spokenStatesTitleCountAndSize() {
+        let now = Analysing(.quickClean, title: "Checking caches", bytes: 2_000, count: "7 of 24")
+        #expect(now.spokenValue == "7 of 24, \(Format.bytes(2_000)) found")
         #expect(now.spoken == "Checking caches, 7 of 24, \(Format.bytes(2_000)) found")
-        #expect(Analysing(title: "Looking for leftovers").spoken == "Looking for leftovers")
+        #expect(Analysing(.leftovers, title: "Looking for leftovers").spoken == "Looking for leftovers")
+    }
+}
+
+@Suite @MainActor struct FinScreenTests {
+    @Test func eachScreenShowsItsOwnKind() {
+        #expect(QuickCleanModel().checking.kind == .quickClean)
+        #expect(QuickCleanModel.Removing(number: 1, total: 2, name: "npm cache").analysing.kind == .trash)
+        #expect(SweepModel(kind: .leftovers).checking.kind == .leftovers)
+        #expect(SweepModel(kind: .installers).checking.kind == .installers)
+        #expect(DuplicatesModel().checking.kind == .duplicates)
+        #expect(UninstallModel().reading.kind == .applications)
+        #expect(LargeFilesModel().checking.kind == .largeFiles)
+        #expect(TrashProgress(done: 1, total: 2, freedBytes: 3).analysing.kind == .trash)
+        let scan = AppModel.ScanProgress(url: URL(fileURLWithPath: "/")).analysing(name: "Disk")
+        #expect(scan.kind == .scan && scan.title == "Scanning Disk")
+    }
+
+    @Test func removingSaysTheCountButNotWhatIsRemoved() {
+        let now = QuickCleanModel.Removing(number: 7, total: 24, name: "npm cache").analysing
+        #expect(now.spokenValue == "7 of 24")
+        #expect(![now.title, now.figure ?? "", now.spoken].contains { $0.contains("npm") })
+    }
+
+    @Test func aScanSaysWhatWasFoundAndHowFarItIs() {
+        let gauge = ScanGauge.empty.taking(found: 450, used: 1000)
+        let disk = AppModel.ScanProgress(url: URL(fileURLWithPath: "/"), bytes: 450, items: 3, used: 1000,
+                                         gauge: gauge).analysing(name: "Disk")
+        #expect(disk.fraction == 0.45 && disk.figure == Format.bytes(450))
+        #expect(disk.spokenValue == "3 items, about 45% of used space, \(Format.bytes(450)) found")
+        let folder = AppModel.ScanProgress(url: URL(fileURLWithPath: "/a"), bytes: 450, items: 1)
+            .analysing(name: "a")
+        #expect(folder.fraction == nil && folder.spokenValue == "1 item, \(Format.bytes(450)) found")
     }
 }

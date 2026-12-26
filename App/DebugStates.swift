@@ -7,12 +7,20 @@ import AppKit
     static func apply(to model: AppModel) {
         hideWhenShooting()
         guard let state = LaunchOptions.value("--ui") else { return announce(model) }
-        if state == "scanning" || state == "waiting" {
-            model.showSampleScan(waiting: state == "waiting")
+        if let folder = LaunchOptions.value("--fin-sheets") {
+            DebugFins.writeSheets(to: folder)
+            exit(0)
         }
+        if ["scanning", "scanning-folder", "waiting"].contains(state) {
+            model.showSampleScan(waiting: state == "waiting", isFolder: state == "scanning-folder")
+        }
+        // For measuring: the scan and the animation go on in a window that is off screen.
+        if LaunchOptions.value("--unseen") != nil { NSApp.windows.forEach { $0.orderOut(nil) } }
+        let began = ContinuousClock.now
         Task {
             await model.memory.loadTask?.value
             await model.scanTask?.value
+            if state == "timing" { DebugFins.note("SCAN \(ContinuousClock.now - began) frames=\(DebugFins.framesDrawn)") }
             await model.layoutTask?.value
             if state.hasPrefix("memory-") {
                 DebugMemory.show(state, in: model)
@@ -114,7 +122,11 @@ import AppKit
         for window in NSApp.windows {
             window.alphaValue = isHeld ? 0.01 : 0
             window.ignoresMouseEvents = true
-            if isHeld && window.isVisible { window.orderFrontRegardless() }
+            if isHeld && window.isVisible {
+                // Above other windows, or one of them covers it and the animation rightly stops.
+                window.level = .floating
+                window.orderFrontRegardless()
+            }
         }
     }
 
@@ -125,6 +137,7 @@ import AppKit
               let view = (window.attachedSheet ?? window).contentView?.superview,
               let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: image)
+        DebugFins.draw(into: image, of: view)
         do {
             try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
         } catch {
@@ -139,9 +152,9 @@ import AppKit
             try? await Task.sleep(for: .seconds(1))
             await model.memory.finish()
             if let seconds = LaunchOptions.value("--hold").flatMap(Int.init) {
-                let isSeen = NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
-                FileHandle.standardError.write(Data("HELD seen=\(isSeen)\n".utf8))
+                DebugFins.noteState("HELD")
                 try? await Task.sleep(for: .seconds(seconds))
+                DebugFins.noteState("DONE")
             }
             save()
             let numbers = NSApp.windows.filter(\.isVisible).map { "\($0.windowNumber)" }.joined(separator: " ")
