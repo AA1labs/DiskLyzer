@@ -1,6 +1,6 @@
 import Foundation
 
-/// Sizes a fixed list of safe caches in the home folder, then the caches of known apps, without
+/// Sizes a fixed list of safe caches in the home folder, then other caches and old logs, without
 /// scanning the disk.
 public struct QuickClean: Sendable {
     let home: String
@@ -8,18 +8,25 @@ public struct QuickClean: Sendable {
     let running: Set<String>
     /// The installed apps, to name whose cache a folder is.
     let apps: [InstalledApp]
-    private let protected: ProtectedPaths?
+    let protected: ProtectedPaths?
+    /// The names of running apps, for folders no identifier is known for.
+    let runningNames: Set<String>
+    /// Looking into sandboxed apps asks about other apps' data unless Full Disk Access is on.
+    let includesContainers: Bool
     /// Lets tests act between locations.
     var willLook: (@Sendable (String) -> Void)?
 
-    public init(runningBundleIDs: Set<String>, home: String = NSHomeDirectory(), apps: [InstalledApp] = []) {
+    public init(runningBundleIDs: Set<String>, home: String = NSHomeDirectory(), apps: [InstalledApp] = [],
+                runningNames: Set<String> = [], includesContainers: Bool = false) {
         self.init(home: home, trash: home + "/.Trash", runningBundleIDs: runningBundleIDs, protected: nil,
-                  apps: apps)
+                  apps: apps, runningNames: runningNames, includesContainers: includesContainers)
     }
 
     init(home: String, trash: String, runningBundleIDs: Set<String>, protected: ProtectedPaths?,
-         apps: [InstalledApp] = []) {
+         apps: [InstalledApp] = [], runningNames: Set<String> = [], includesContainers: Bool = false) {
         self.apps = apps
+        self.runningNames = runningNames
+        self.includesContainers = includesContainers
         let real = realpath(home, nil)
         defer { free(real) }
         self.home = real.map { String(cString: $0) } ?? home
@@ -31,8 +38,8 @@ public struct QuickClean: Sendable {
     /// The fixed places that are looked at, relative to the home folder.
     public static var locationPaths: [String] { QuickCleanLocation.all.map(\.path) }
 
-    /// One result per location as it is sized, then the app caches, then the Trash. Progress comes
-    /// before each place and once at the end. Ending the iteration stops the work.
+    /// One result per location as it is sized, then the other caches, the old logs and the Trash. Progress
+    /// comes before each place and once at the end. Ending the iteration stops the work.
     public func find() -> AsyncStream<QuickCleanEvent> {
         AsyncStream { continuation in
             let task = Task.detached(priority: .userInitiated) {
@@ -44,9 +51,11 @@ public struct QuickClean: Sendable {
     }
 
     private func search(_ continuation: AsyncStream<QuickCleanEvent>.Continuation) async {
-        // Listed first, so that the total is known from the start.
-        let caches = appCacheNames(to: continuation)
-        let total = QuickCleanLocation.all.count + caches.count + 1
+        // Listed first, so that the total is known before any sizing.
+        let candidates = appCacheCandidates(to: continuation) + webCacheCandidates(to: continuation)
+            + containerCandidates(to: continuation)
+        let logs = hasLogs
+        let total = QuickCleanLocation.all.count + candidates.count + (logs ? 1 : 0) + 1
         var done = 0
         func look(at place: String?) {
             continuation.yield(.progress(QuickCleanProgress(done: done, total: total, current: place)))
@@ -57,7 +66,13 @@ public struct QuickClean: Sendable {
             let event = await self.look(at: location, id: NodeID(index + 1))
             if let event, !Task.isCancelled { continuation.yield(event) }
         }
-        await reportAppCaches(caches, to: continuation) { look(at: $0) }
+        await report(candidates, to: continuation) { look(at: $0) }
+        guard !Task.isCancelled else { return }
+        if logs {
+            look(at: Self.logsPlace)
+            willLook?(Self.logsPlace)
+            reportLogs(firstID: Self.firstCandidateID + candidates.count, to: continuation)
+        }
         guard !Task.isCancelled else { return }
         look(at: "Trash")
         reportTrash(to: continuation)
@@ -101,6 +116,7 @@ public struct QuickClean: Sendable {
             let open = QuickCleanLocation.inUse(owners: owners, running: running)
             var found = QuickCleanItem(item: item, category: category, runningApp: open, owners: owners)
             (found.location, found.fileCount, found.modified) = (location.path, files, modified)
+            found.kind = .tool
             return .found(found)
         }
     }
@@ -153,8 +169,8 @@ public struct QuickClean: Sendable {
     }
 
     /// Deletes for good, one item after another with all the cleaner's checks, and measures what
-    /// that freed. Items whose app was running are left alone, as are those `mayRemove` refuses
-    /// when their turn comes.
+    /// that freed. Items whose app was running and locked items are left alone, as are those
+    /// `mayRemove` refuses when their turn comes.
     public func delete(
         _ items: [QuickCleanItem], cleaner: Cleaner = Cleaner(),
         freeSpace: @Sendable (String) -> UInt64? = QuickClean.volumeFreeSpace,
@@ -162,7 +178,7 @@ public struct QuickClean: Sendable {
     ) async -> QuickCleanRemoval {
         let before = freeSpace(home)
         var results: [RemovalResult] = []
-        for (index, item) in items.filter({ $0.runningApp == nil }).enumerated() {
+        for (index, item) in items.filter({ $0.runningApp == nil && $0.lock == nil }).enumerated() {
             guard await mayRemove(index, item) else { continue }
             results += await cleaner.remove([item.item], method: .permanent)
         }

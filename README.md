@@ -19,7 +19,7 @@ can do about it: green is safe to remove, striped amber is worth checking first,
 - **Map:** a sunburst or labelled bars. Folders appear while the scan is still running, so you can start exploring early.
 - **To free:** build output, package caches, simulators, AI models and similar folders, each with the reason it is
   listed and what happens if you remove it.
-- **Quick Clean:** clears known caches in one go, with no full scan.
+- **Quick Clean:** clears tool caches, web and app caches and old logs, with no full scan.
 - **Large Files and Duplicates:** the biggest files first, and copies matched by content rather than by name.
 - **Applications:** uninstall several apps at once, with the files they left around your Library.
 - **Leftovers and Old Installers:** files from apps you no longer have, and forgotten disk images.

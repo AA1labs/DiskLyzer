@@ -52,7 +52,7 @@ extension AppModel {
         let rows = quick.safeRows + quick.cacheRows
         return .search(started: quick.task != nil, running: quick.isFinding,
                        complete: quick.summary != nil && !quick.wasStopped,
-                       count: rows.count, bytes: rows.reduce(0) { $0 + $1.item.bytes })
+                       count: rows.count, bytes: rows.reduce(0) { $0 + $1.bytes })
     }
 
     private func status(of list: SweepModel) -> ToolStatus {

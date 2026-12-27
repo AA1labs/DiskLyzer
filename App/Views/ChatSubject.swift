@@ -36,7 +36,7 @@ extension ChatSubject {
             : ["Which of these are safest to remove?", "What would I lose?",
                "What will be slow or need downloading again?"]
         return ChatSubject(
-            node: model.quickNode, questions: titles, canLookInside: one,
+            node: model.quickNode, questions: titles, canLookInside: model.quickRow?.isOneFolder == true,
             unavailable: model.canAskQuick ? nil : "Available when the search or removal has finished",
             draft: { question, _ in model.quickDraft(question) }, send: { model.sendQuick($0) })
     }

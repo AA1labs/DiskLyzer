@@ -67,7 +67,7 @@ enum ContentsCheck {
     }
 
     /// The same attribute the scan reads.
-    private static func allocatedSize(_ path: String) -> UInt64? {
+    static func allocatedSize(_ path: String) -> UInt64? {
         var want = attrlist()
         want.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         want.fileattr = attrgroup_t(ATTR_FILE_ALLOCSIZE)

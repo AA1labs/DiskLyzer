@@ -31,7 +31,8 @@ final class SampleHome: Sendable {
     func run(_ ids: [String]) { open.withLock { $0 = ids } }
     func read(_ values: [UInt64]) { readings.withLock { $0 = values } }
 
-    @MainActor func model(find: QuickCleanModel.Find? = nil) -> QuickCleanModel {
+    @MainActor func model(find: QuickCleanModel.Find? = nil, apps: [InstalledApp] = [],
+                          fullDiskAccess: Bool = false) -> QuickCleanModel {
         QuickCleanModel(
             home: home,
             running: { [self] in
@@ -39,10 +40,11 @@ final class SampleHome: Sendable {
                 return open.withLock { $0.map { RunningProcess(bundleIdentifier: $0, path: nil) } }
             },
             appName: { $0 == xcode ? "Xcode" : $0 },
-            installed: { [] },
+            installed: { apps },
             freeSpace: { [self] _ in readings.withLock { $0.isEmpty ? nil : $0.removeFirst() } },
             openTrash: { [self] url in trashOpened.withLock { $0.append(url.path) } },
             announce: { [self] text in said.withLock { $0.append(text) } },
+            fullDiskAccess: { fullDiskAccess },
             find: find)
     }
 }
@@ -55,7 +57,7 @@ final class SampleHome: Sendable {
 }
 
 @MainActor func row(_ name: String, in model: QuickCleanModel) -> QuickCleanRow {
-    (model.safeRows + model.cacheRows).first { $0.name == name }!
+    (model.safeRows + model.cacheRows + model.lockedRows).first { $0.name == name }!
 }
 
 @Suite @MainActor struct QuickCleanScreenTests {
@@ -83,7 +85,7 @@ final class SampleHome: Sendable {
         let model = await found(sample)
         model.toggle(row("npm cache", in: model))
         let gone = row("com.example.app", in: model)
-        try FileManager.default.removeItem(atPath: gone.id)
+        try FileManager.default.removeItem(atPath: gone.items[0].item.path)
         model.close()
         sample.run(["com.example.chat"])
         model.open(trashIsStale: true)
@@ -99,17 +101,17 @@ final class SampleHome: Sendable {
         let sample = try SampleHome()
         defer { sample.fixture.remove() }
         let model = await found(sample)
-        #expect(model.tickState(appCaches: false) == .all && model.tickState(appCaches: true) == .none)
+        #expect(model.tickState(.tool) == .all && model.tickState(.appCache) == .none)
         model.toggle(row("npm cache", in: model))
-        #expect(model.tickState(appCaches: false) == .some)
-        model.toggleAll(appCaches: false)
-        #expect(model.tickState(appCaches: false) == .all && model.cacheRows.allSatisfy { !model.isTicked($0) })
-        model.toggleAll(appCaches: false)
+        #expect(model.tickState(.tool) == .some)
+        model.toggleAll(.tool)
+        #expect(model.tickState(.tool) == .all && model.cacheRows.allSatisfy { !model.isTicked($0) })
+        model.toggleAll(.tool)
         #expect(model.selected.isEmpty)
-        model.toggleAll(appCaches: true)
-        #expect(model.tickState(appCaches: true) == .all && model.selected.count == 2)
-        #expect(model.tickState(appCaches: false) == .none && model.confirmation == nil)
-        model.toggleAll(appCaches: true)
+        model.toggleAll(.appCache)
+        #expect(model.tickState(.appCache) == .all && model.selected.count == 2)
+        #expect(model.tickState(.tool) == .none && model.confirmation == nil)
+        model.toggleAll(.appCache)
         #expect(model.selected.isEmpty)
     }
 
@@ -118,11 +120,11 @@ final class SampleHome: Sendable {
         defer { sample.fixture.remove() }
         sample.run([xcode, "com.example.chat"])
         let model = await found(sample)
-        #expect(model.selectable(appCaches: false).map(\.name) == ["npm cache"])
-        #expect(model.tickState(appCaches: false) == .all)
-        model.toggleAll(appCaches: false)
-        model.toggleAll(appCaches: true)
-        #expect(model.tickState(appCaches: true) == .all)
+        #expect(model.selectable(.tool).map(\.name) == ["npm cache"])
+        #expect(model.tickState(.tool) == .all)
+        model.toggleAll(.tool)
+        model.toggleAll(.appCache)
+        #expect(model.tickState(.appCache) == .all)
         #expect(model.selected.map(\.name) == ["com.example.app"])
     }
 
@@ -132,7 +134,7 @@ final class SampleHome: Sendable {
         let model = await found(sample)
         sample.run([xcode])
         model.refreshRunning()
-        model.toggleAll(appCaches: false)
+        model.toggleAll(.tool)
         #expect(model.selected.isEmpty)
         sample.run([])
         model.refreshRunning()

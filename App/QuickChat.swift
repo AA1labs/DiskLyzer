@@ -32,7 +32,8 @@ extension AppModel {
         let row = quickRow
         let list = CleanListFacts((row.map { [$0] } ?? quickRows).map(facts), freeBytes: quick.freeBytes)
         let folder = row.flatMap { row in
-            quick.looksInside ? LookInside(path: row.item.item.path, identity: row.item.item.identity) : nil
+            quick.looksInside && row.isOneFolder
+                ? row.items.first.map { LookInside(path: $0.item.path, identity: $0.item.identity) } : nil
         }
         return ask.draft(question, node: quickNode, lookInside: folder) {
             PromptBuilder().prompt(cleaning: list, history: $0, question: question)
@@ -44,10 +45,13 @@ extension AppModel {
     }
 
     private func facts(_ row: QuickCleanRow) -> CleanFacts {
-        CleanFacts(
-            name: row.name, category: row.item.category.label, location: row.location, bytes: row.item.bytes,
-            files: row.item.fileCount, modified: row.item.modified,
-            verdict: row.item.category.verdict.rawValue, reason: row.item.category.reason,
+        let first = row.items[0]
+        let isTool = row.kind == .tool
+        return CleanFacts(
+            name: row.name, category: isTool ? first.category.label : row.kind.title,
+            location: row.location(separator: ", "), bytes: row.bytes,
+            files: row.fileCount, modified: row.modified,
+            verdict: row.kind.verdict.rawValue, reason: isTool ? first.category.reason : row.guide.summary,
             appIsOpen: quick.blockedNote(row) != nil, ticked: quick.isTicked(row))
     }
 }

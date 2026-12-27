@@ -40,11 +40,11 @@ struct QuickCleanView: View {
 
     private var list: some View {
         VStack(spacing: 0) {
-            QuickCleanSearch(quick: quick)
             AnalysingSwap(isBusy: analysing != nil, busy: analysing) {
-                ScrollView {
+                PageScroll {
                     VStack(alignment: .leading, spacing: 14) {
                         result
+                        QuickCleanSearch(quick: quick)
                         QuickCleanList(model: model)
                     }
                     .frame(maxWidth: 680, alignment: .leading)
@@ -119,50 +119,6 @@ struct QuickCleanView: View {
                     .disabled(quick.selected.isEmpty || quick.isFinding || quick.isRemoving || model.scanning != nil)
             }
             .padding(14)
-        }
-    }
-}
-
-private struct QuickCleanSheet: View {
-    let quick: QuickCleanModel
-
-    var body: some View {
-        if let asked = quick.confirmation {
-            PermanentConfirm(
-                question: "Permanently delete \(Format.count(asked.rows.count, "item")), "
-                    + "\(Format.bytes(asked.bytes))?",
-                confirm: { Task { await quick.confirm() } }, cancel: { quick.cancel() }) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            names(asked.safe)
-                            if !asked.caches.isEmpty {
-                                Label("Check first: app caches", systemImage: Verdict.checkFirst.symbol)
-                                    .font(.headline).padding(.top, 8)
-                                Text(QuickCleanList.cacheWarning).font(.callout)
-                                    .foregroundStyle(Palette.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                names(asked.caches)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(height: min(CGFloat(asked.rows.count) * 22 + (asked.caches.isEmpty ? 0 : 70), 260))
-                }
-                .padding(20)
-                .frame(width: 480)
-                .presentationBackground(Palette.sheet)
-        }
-    }
-
-    private func names(_ rows: [QuickCleanRow]) -> some View {
-        ForEach(rows) { row in
-            HStack {
-                Text(DisplayText.escaped(row.name)).lineLimit(1).truncationMode(.middle)
-                Text(DisplayText.escaped(row.location)).font(.caption).foregroundStyle(Palette.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Text(Format.bytes(row.item.bytes)).monospacedDigit()
-            }
         }
     }
 }

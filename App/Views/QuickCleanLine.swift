@@ -29,22 +29,27 @@ struct QuickCleanLine: View {
             if isOpen { details }
         }
         .padding(.vertical, 3)
-        .contextMenu { Button("Reveal in Finder") { SystemActions.reveal(row.id) } }
+        .contextMenu { Button("Reveal in Finder") { SystemActions.reveal(row.folders) } }
     }
 
     private func summary(_ blocked: String?, isOpen: Bool) -> some View {
         HStack(spacing: 8) {
-            if let path = row.item.appPath { AppIcon(path: path, size: 28) }
+            QuickCleanIcon(row: row)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).lineLimit(1).truncationMode(.middle)
                 Text(row.guide.summary).font(.caption).foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                // Where the summary is not that sentence already.
+                if !row.isIdentified && row.guide.summary != QuickCleanRow.unknownWarning {
+                    Text(QuickCleanRow.unknownWarning).font(.caption).foregroundStyle(Palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let blocked {
                     Label(blocked, systemImage: "lock").font(.caption).foregroundStyle(Palette.checkFirst)
                 }
             }
             Spacer(minLength: 6)
-            Text(Format.bytes(row.item.bytes)).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
+            QuickCleanSize(row: row)
             Image(systemName: isOpen ? "chevron.down" : "chevron.right")
                 .font(.caption).foregroundStyle(Palette.secondary).frame(width: 10).accessibilityHidden(true)
         }
@@ -57,14 +62,15 @@ struct QuickCleanLine: View {
             FactLine(title: "If you remove it", text: row.guide.removal, isMarkdown: true)
             FactLine(title: "Cost", text: row.guide.cost, isMarkdown: true)
             FactLine(title: "What could be lost", text: row.guide.loses, isMarkdown: true)
-            FactLine(title: "Location", text: DisplayText.escaped(row.location))
-            Text("\(Format.bytes(row.item.bytes)), \(Format.count(row.item.fileCount, "file")), "
-                 + "changed \(Format.age(row.item.modified))")
+            FactLine(title: "Location", text: row.location().split(separator: "\n")
+                .map { DisplayText.escaped(String($0)) }.joined(separator: "\n"))
+            Text("\(Format.bytes(row.bytes)), \(Format.count(row.fileCount, "file")), "
+                 + "changed \(Format.age(row.modified))")
                 .foregroundStyle(Palette.secondary)
             HStack(spacing: 8) {
                 Button("Ask \(model.ask.provider.label)") { model.askQuick(about: row) }
                     .disabled(!model.canAskQuick)
-                Button("Reveal in Finder") { SystemActions.reveal(row.id) }
+                Button("Reveal in Finder") { SystemActions.reveal(row.folders) }
             }
             .controlSize(.small)
         }
@@ -72,5 +78,43 @@ struct QuickCleanLine: View {
         .textSelection(.enabled)
         .padding(.leading, 26)
         .padding(.bottom, 6)
+    }
+}
+
+/// The app's icon where it is known, and otherwise a symbol for the kind.
+struct QuickCleanIcon: View {
+    let row: QuickCleanRow
+
+    var body: some View {
+        if let path = row.appPath {
+            AppIcon(path: path, size: 28)
+        } else {
+            Image(systemName: symbol).font(.system(size: 18, weight: .light)).foregroundStyle(Palette.secondary)
+                .frame(width: 28, height: 28).accessibilityHidden(true)
+        }
+    }
+
+    private var symbol: String {
+        if row.lock != nil { return "gearshape" }
+        return switch row.kind {
+        case .tool: "hammer"
+        case .webCache: "globe"
+        case .appCache: "shippingbox"
+        case .log: "doc.text"
+        }
+    }
+}
+
+/// The size, and how many files it is.
+struct QuickCleanSize: View {
+    let row: QuickCleanRow
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(Format.bytes(row.bytes)).monospacedDigit()
+            Text(Format.count(row.fileCount, "file")).font(.caption).monospacedDigit()
+        }
+        .foregroundStyle(Palette.secondary)
+        .fixedSize()
     }
 }

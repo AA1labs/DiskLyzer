@@ -28,6 +28,12 @@ struct QuickCleanLocation: Sendable {
         }
     }
 
+    /// A running app whose name is one of these, whatever the case.
+    static func inUse(names: [String], running: Set<String>) -> String? {
+        let wanted = Set(names.map { $0.lowercased() })
+        return running.sorted().first { wanted.contains($0.lowercased()) }
+    }
+
     private static let xcode = "com.apple.dt.Xcode"
 
     /// `go/pkg/mod` is left out: its folders are read-only, so it cannot be deleted.

@@ -1,5 +1,18 @@
 import Foundation
 
+/// Only `.tool` may ever start ticked. The others are check first.
+public enum QuickCleanKind: Sendable, Equatable, CaseIterable {
+    /// The fixed safe places.
+    case tool
+    case webCache, appCache, log
+}
+
+/// Why an item is listed but never removed.
+public enum QuickCleanLock: Sendable, Equatable {
+    /// macOS looks after it.
+    case system
+}
+
 /// Only the search makes these, so nothing else can be handed to `QuickClean.delete`.
 public struct QuickCleanItem: Identifiable, Sendable {
     /// Its ID is unique among quick clean items only.
@@ -16,14 +29,25 @@ public struct QuickCleanItem: Identifiable, Sendable {
     /// The installed app an app cache belongs to, where one is known.
     public var appName: String? = nil
     public var appPath: String? = nil
+    /// The most cautious kind unless the search says otherwise.
+    public var kind = QuickCleanKind.appCache
+    public var lock: QuickCleanLock? = nil
+    /// The same for all items of one app. Empty for the fixed places.
+    public var group = ""
+    /// What to call them together: the app, or else the folder.
+    public var groupName: String? = nil
+    /// Names that mean the folder is in use when a running app bears one.
+    public var names: [String] = []
+    /// Whether it is known which app uses it.
+    public var isIdentified = true
     public var id: NodeID { item.id }
-    /// Listed on its own, to be checked first.
-    public var isAppCache: Bool { category == .caches }
+    public var isCheckFirst: Bool { kind != .tool }
     public var folderName: String { (item.path as NSString).lastPathComponent }
 
-    /// The running app that means this folder is in use now, if any.
-    public func openApp(among running: Set<String>) -> String? {
+    /// The running app that means this folder is in use now, if any, by bundle identifier or name.
+    public func openApp(among running: Set<String>, named: Set<String> = []) -> String? {
         QuickCleanLocation.inUse(owners: owners, running: running)
+            ?? QuickCleanLocation.inUse(names: names, running: named)
     }
     public var bytes: UInt64 { item.bytes }
 }
@@ -43,8 +67,8 @@ public enum QuickCleanEvent: Sendable {
     case progress(QuickCleanProgress)
     case found(QuickCleanItem)
     case skipped(path: String, QuickCleanSkip)
-    /// App caches that are not listed: no app could be named for them, or they are small.
-    case appCachesLeftOut(unidentified: Int, small: Int)
+    /// Caches that are not listed because they are small.
+    case smallLeftOut(count: Int, bytes: UInt64)
     /// Not part of what quick clean removes. Nil if it cannot be read.
     case trash(bytes: UInt64?)
 }

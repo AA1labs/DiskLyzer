@@ -1,3 +1,5 @@
+import DiskEngine
+
 /// What the app says about each cache. Only what is certain.
 struct QuickCleanGuide {
     let title: String
@@ -72,11 +74,46 @@ struct QuickCleanGuide {
             cost: "A new download and a slower next build.", loses: "Offline builds fail until it has run online."),
     ]
 
+    /// For what is not one of the fixed places.
+    static func other(_ name: String, item: QuickCleanItem) -> QuickCleanGuide {
+        if item.lock == .system { return system(name) }
+        if item.kind == .log { return log(name, madeBy: item.appName == nil ? "Not known" : name) }
+        if !item.isIdentified { return unknownCache(name) }
+        return item.kind == .webCache ? webCache(name) : appCache(name)
+    }
+
     static func appCache(_ name: String) -> QuickCleanGuide {
         QuickCleanGuide(
             title: name, summary: "Cache of \(name). Check before removing.", madeBy: name,
             removal: "Apps usually make their cache again when they next run.",
             cost: "The app may be slower at first, or download things again.",
             loses: "Some apps sign you out or lose offline downloads.")
+    }
+
+    static func webCache(_ name: String) -> QuickCleanGuide {
+        QuickCleanGuide(
+            title: name, summary: "Web cache of \(name). Check before removing.", madeBy: name,
+            removal: "The app downloads or builds these files again as it needs them.",
+            cost: "Pages may load more slowly at first.", loses: "Pages saved for offline use may be lost.")
+    }
+
+    static func unknownCache(_ name: String) -> QuickCleanGuide {
+        QuickCleanGuide(
+            title: name, summary: QuickCleanRow.unknownWarning, madeBy: "Not known",
+            removal: "A cache is usually made again, but DiskLyzer does not know by what.",
+            cost: "Not known.", loses: "Not known. Check before removing.")
+    }
+
+    static func log(_ name: String, madeBy: String) -> QuickCleanGuide {
+        QuickCleanGuide(
+            title: name, summary: "Log files older than 30 days.", madeBy: madeBy,
+            removal: "Old log files are not written again. New ones start as apps run.",
+            cost: "Nothing to download.", loses: "The record of what happened, which can help find a problem.")
+    }
+
+    static func system(_ name: String) -> QuickCleanGuide {
+        QuickCleanGuide(
+            title: name, summary: "Managed by macOS.", madeBy: "macOS or one of Apple's apps",
+            removal: "DiskLyzer does not remove it.", cost: "None.", loses: "Nothing, as it stays.")
     }
 }

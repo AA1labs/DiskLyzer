@@ -21,7 +21,7 @@ private func run(_ quick: QuickClean, home: String) async -> Run {
         case .found(let item): out.found.append(item)
         case .skipped(let path, let why): out.skipped[String(path.dropFirst(home.count + 1))] = why
         case .trash(let bytes): out.trash.append(bytes)
-        case .appCachesLeftOut, .progress: break
+        case .smallLeftOut, .progress: break
         }
     }
     return out
@@ -47,12 +47,12 @@ private func relative(_ fx: Fixture, _ items: [QuickCleanItem]) -> [String] {
                      ".cache/huggingface", "Documents", "work/node_modules"]
         for path in safe + other { try fx.file("home/\(path)/x", size: 200_000) }
         let out = await run(finder(fx), home: fx.path("home"))
-        let sure = out.found.filter { !$0.isAppCache }
+        let sure = out.found.filter { !$0.isCheckFirst }
         #expect(relative(fx, sure) == safe.sorted())
         #expect(sure.allSatisfy { $0.bytes >= 200_000 && $0.category.verdict == .safe })
         #expect(sure.allSatisfy { $0.item.assessment?.verdict == .safe })
         // Anything that is not safe appears in the check-first app cache group only.
-        #expect(out.found.filter { $0.category.verdict != .safe }.allSatisfy { $0.isAppCache })
+        #expect(out.found.filter { $0.category.verdict != .safe }.allSatisfy { $0.isCheckFirst })
         #expect(Set(out.found.map(\.item.id)).count == safe.count)
     }
 

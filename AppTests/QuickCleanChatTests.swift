@@ -67,7 +67,7 @@ private final class FakeCLI: Sendable {
         await app.ask.task?.value
         let prompt = try #require(cli.prompts.withLock { $0 }.first)
         #expect(prompt.contains("npm cache") && !prompt.contains("Xcode build data"))
-        #expect(app.quick.selected.map(\.id) == ticked && npm.item.category.verdict == .safe)
+        #expect(app.quick.selected.map(\.id) == ticked && npm.items[0].category.verdict == .safe)
         let turn = try #require(app.ask.turns[app.quickNode]?.first)
         #expect(turn.suggestions == nil && !turn.shownAnswer.contains("[["))
         #expect(app.removal.records.isEmpty && sample.exists(".npm/_cacache"))
@@ -100,7 +100,7 @@ private final class FakeCLI: Sendable {
         // The fixed places, two app caches and the Trash.
         let places = QuickClean.locationPaths.count + 3
         #expect(model.summary?.hasPrefix("Checked \(places) places in ") == true)
-        #expect(model.foundBytes == (model.safeRows + model.cacheRows).reduce(0) { $0 + $1.item.bytes })
+        #expect(model.foundBytes == (model.safeRows + model.cacheRows).reduce(0) { $0 + $1.bytes })
         #expect(sample.said.withLock { $0.count } == 2)
     }
 

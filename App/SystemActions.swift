@@ -30,6 +30,10 @@ import DiskEngine
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
+    static func reveal(_ paths: [String]) {
+        NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) })
+    }
+
     static func openInTerminal(_ path: String, isFolder: Bool) {
         let url = URL(fileURLWithPath: path)
         let folder = isFolder ? url : url.deletingLastPathComponent()

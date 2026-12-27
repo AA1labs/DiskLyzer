@@ -69,10 +69,17 @@ import Foundation
                 model.quick.toggle(row)
             }
             model.quick.askToDelete()
-        case "quick-all": model.quick.toggleAll(appCaches: true)
+        case "quick-all":
+            for kind in QuickCleanKind.sections.dropFirst() { model.quick.toggleAll(kind) }
+        case "quick-locked": model.quick.showsLocked = true
+        case "quick-confirm-unknown":
+            if let row = model.quick.cacheRows.first(where: { !$0.isIdentified }) { model.quick.toggle(row) }
+            if let row = model.quick.rows(.webCache).first { model.quick.toggle(row) }
+            if let row = model.quick.rows(.log).first { model.quick.toggle(row) }
+            model.quick.askToDelete()
         case "quick-some":
-            if let row = model.quick.selectable(appCaches: false).first { model.quick.toggle(row) }
-            if let row = model.quick.selectable(appCaches: true).first { model.quick.toggle(row) }
+            if let row = model.quick.selectable(.tool).first { model.quick.toggle(row) }
+            if let row = model.quick.selectable(.appCache).first { model.quick.toggle(row) }
         case "quick-removing": model.quick.showSampleRemoving()
         case "quick-result":
             model.quick.askToDelete()
@@ -99,8 +106,8 @@ import Foundation
         let roots = AppRoots(applicationFolders: [home + "/Applications"], userLibrary: home + "/Library",
                              systemLibrary: home + "/SystemLibrary")
         let readings = FreeReadings()
-        let find: QuickCleanModel.Find? = searching ? { @Sendable open, apps in
-            part(of: QuickClean(runningBundleIDs: open, home: home, apps: apps).find())
+        let find: QuickCleanModel.Find? = searching ? { @Sendable query, apps in
+            part(of: QuickClean(runningBundleIDs: query.running, home: home, apps: apps).find())
         } : nil
         return QuickCleanModel(
             home: home,
@@ -108,7 +115,8 @@ import Foundation
                         RunningProcess(bundleIdentifier: "com.example.chatter", path: nil)] },
             appName: { $0 == "com.apple.dt.Xcode" ? "Xcode" : "Chatter" },
             installed: { (try? await AppDiscovery(roots: roots).installedApps(measureSizes: false).apps) ?? [] },
-            freeSpace: { _ in readings.next() }, openTrash: { _ in }, announce: { _ in }, find: find)
+            freeSpace: { _ in readings.next() }, openTrash: { _ in }, announce: { _ in },
+            fullDiskAccess: { LaunchOptions.value("--no-access") == nil }, find: find)
     }
 
     /// The first places of a search, which then waits.

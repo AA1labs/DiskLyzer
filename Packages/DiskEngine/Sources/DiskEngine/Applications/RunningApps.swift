@@ -3,15 +3,23 @@ import AppKit
 public struct RunningProcess: Sendable {
     public let bundleIdentifier: String?
     public let path: String?
-    public init(bundleIdentifier: String?, path: String?) {
+    public let executableName: String?
+    public init(bundleIdentifier: String?, path: String?, executableName: String? = nil) {
         self.bundleIdentifier = bundleIdentifier
         self.path = path
+        self.executableName = executableName
+    }
+    /// The name of its bundle and of its executable.
+    public var names: [String] {
+        let bundle = path.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+        return [bundle, executableName].compactMap { $0 }.filter { !$0.isEmpty }
     }
 }
 
 @Sendable public func systemRunningProcesses() -> [RunningProcess] {
     NSWorkspace.shared.runningApplications.map {
-        RunningProcess(bundleIdentifier: $0.bundleIdentifier, path: $0.bundleURL?.path)
+        RunningProcess(bundleIdentifier: $0.bundleIdentifier, path: $0.bundleURL?.path,
+                       executableName: $0.executableURL?.lastPathComponent)
     }
 }
 

@@ -86,8 +86,13 @@ Two more views beside Sunburst and Bars, for the folder shown. Both need a finis
 
 **Quick Clean** on the start screen frees space without a full scan.
 
-- **Safe** caches from a fixed list start ticked. **Check first: app caches** start unticked, every time.
-- Caches of a running app cannot be ticked, and apps are looked for again just before each removal.
+- **Developer files** (Safe) are caches from a fixed list. Only these start ticked.
+- **Web caches** of apps built on Chromium or Electron, **App caches** (including those of sandboxed apps, with
+  Full Disk Access) and **Old logs** (older than 30 days) are **Check first** and start unticked, every time.
+- Caches of Apple's apps and of macOS are listed under **Managed by macOS** and never removed, except a few
+  ordinary apps such as Safari and Music. Small caches (under 10 MB) are only counted.
+- One row per app. A cache whose app is not known says so: quit your apps first.
+- Rows of a running app cannot be ticked, and apps are looked for again just before each removal.
 - Click a row for what it is and how it comes back. Only the box ticks it.
 - Deleting is **permanent** and asks first. The Trash is emptied only if you press **Empty Trash...** and confirm.
 - **Ask Claude** or **Codex** about all suggestions or one. The prompt holds names, locations from `~`, sizes,

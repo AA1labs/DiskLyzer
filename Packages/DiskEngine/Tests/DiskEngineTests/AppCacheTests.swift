@@ -12,14 +12,14 @@ private func app(_ name: String, _ id: String) -> InstalledApp {
 }
 
 private func look(_ fx: Fixture, running: Set<String> = [], apps: [InstalledApp] = [])
-    async -> (found: [QuickCleanItem], unidentified: Int, small: Int) {
+    async -> (found: [QuickCleanItem], small: Int, smallBytes: UInt64) {
     let quick = QuickClean(home: fx.path("home"), trash: fx.path("home/.Trash"), runningBundleIDs: running,
                            protected: ProtectedPaths.none, apps: apps)
     var found: [QuickCleanItem] = []
-    var left = (0, 0)
+    var left = (0, UInt64(0))
     for await event in quick.find() {
         if case .found(let item) = event { found.append(item) }
-        if case .appCachesLeftOut(let unidentified, let small) = event { left = (unidentified, small) }
+        if case .smallLeftOut(let count, let bytes) = event { left = (count, bytes) }
     }
     return (found, left.0, left.1)
 }
@@ -31,7 +31,7 @@ private func look(_ fx: Fixture, running: Set<String> = [], apps: [InstalledApp]
         try fx.file("home/Library/Caches/Slack/x", size: big)
         let out = await look(fx, apps: [app("Slack", "com.tinyspeck.slackmacgap")])
         #expect(out.found.map(\.folderName).sorted() == ["Slack", "com.example.app"])
-        #expect(out.found.allSatisfy { $0.isAppCache && $0.category == .caches })
+        #expect(out.found.allSatisfy { $0.kind == .appCache && $0.isCheckFirst && $0.category == .caches })
         #expect(out.found.allSatisfy { $0.item.assessment?.verdict == .checkFirst })
         let slack = try #require(out.found.first { $0.folderName == "Slack" })
         #expect(slack.appName == "Slack" && slack.appPath == "/Applications/Slack.app")
@@ -46,26 +46,52 @@ private func look(_ fx: Fixture, running: Set<String> = [], apps: [InstalledApp]
         #expect(out.found.map(\.appName) == ["Browser Beta"])
     }
 
-    @Test func safeListSystemAndOwnFoldersAreNeverListed() async throws {
+    @Test func safeListAndOwnFoldersAreNeverListedAndApplesAreLocked() async throws {
         let fx = try Fixture()
-        let names = ["Homebrew", "pip", "com.apple.Safari", "group.com.apple.notes", "CloudKit", "FamilyCircle",
-                     "GeoServices", "com.aa1labs.disklyzer", "com.aa1labs.disklyzer.debug", "Xcode"]
-        for name in names { try fx.file("home/Library/Caches/\(name)/x", size: big) }
+        let system = ["com.apple.Safari.SafeBrowsing", "group.com.apple.notes", "CloudKit", "FamilyCircle",
+                      "GeoServices", "SiriTTS", "Xcode"]
+        let never = ["com.aa1labs.disklyzer", "com.aa1labs.disklyzer.debug", ".hidden"]
+        for name in system + never + ["Homebrew", "pip"] { try fx.file("home/Library/Caches/\(name)/x", size: big) }
         let out = await look(fx, apps: [app("Xcode", "com.apple.dt.Xcode")])
         // Homebrew and pip are listed once, as safe.
-        #expect(out.found.map(\.folderName).sorted() == ["Homebrew", "pip"])
-        #expect(out.found.allSatisfy { !$0.isAppCache })
+        #expect(out.found.filter { $0.lock == nil }.map(\.folderName).sorted() == ["Homebrew", "pip"])
+        #expect(out.found.filter { $0.lock == .system }.map(\.folderName).sorted() == system.sorted())
+        #expect(out.found.filter { $0.lock == nil }.allSatisfy { $0.kind == .tool && !$0.isCheckFirst })
     }
 
-    @Test func unidentifiedAndSmallOnesAreCounted() async throws {
+    @Test func ordinaryAppleAppsCanBeTicked() async throws {
+        let fx = try Fixture()
+        let names = ["com.apple.Safari", "com.apple.Music", "com.apple.podcasts", "com.apple.TV",
+                     "com.apple.iBooksX", "com.apple.Maps", "com.apple.news"]
+        for name in names { try fx.file("home/Library/Caches/\(name)/x", size: big) }
+        let out = await look(fx, running: ["com.apple.Music"])
+        #expect(out.found.count == names.count && out.found.allSatisfy { $0.lock == nil && $0.isCheckFirst })
+        #expect(out.found.first { $0.folderName == "com.apple.Music" }?.runningApp != nil)
+        #expect(out.found.first { $0.folderName == "com.apple.Safari" }?.appName == "Safari")
+    }
+
+    @Test func unknownOnesAreListedWithoutAnOwnerAndSmallOnesAreCounted() async throws {
         let fx = try Fixture()
         try fx.file("home/Library/Caches/SomethingOdd/x", size: big)
-        try fx.file("home/Library/Caches/python3.11.thing/x", size: big)
         try fx.file("home/Library/Caches/com.example.tiny/x", size: 100_000)
+        try fx.file("home/Library/Caches/com.apple.tiny/x", size: 100_000)
         try fx.file("home/Library/Caches/loose-file", size: big)
         let out = await look(fx)
-        #expect(out.found.isEmpty)
-        #expect(out.unidentified == 2 && out.small == 1)
+        let odd = try #require(out.found.first)
+        #expect(out.found.count == 1 && odd.appName == nil && odd.owners.isEmpty && !odd.isIdentified)
+        #expect(odd.kind == .appCache && odd.lock == nil)
+        #expect(out.small == 2 && out.smallBytes >= 200_000)
+    }
+
+    @Test func anUnreadableAppleFolderIsNotReported() async throws {
+        let fx = try Fixture()
+        try fx.file("home/Library/Caches/com.apple.locked/x", size: big)
+        #expect(chmod(fx.path("home/Library/Caches/com.apple.locked"), 0) == 0)
+        let quick = QuickClean(home: fx.path("home"), trash: fx.path("home/.Trash"), runningBundleIDs: [],
+                               protected: ProtectedPaths.none)
+        for await event in quick.find() {
+            if case .skipped(let path, _) = event { Issue.record("reported \(path)") }
+        }
     }
 
     @Test func helpersAndVariantsOfRunningAppsCountAsRunning() async throws {
